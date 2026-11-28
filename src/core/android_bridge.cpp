@@ -87,7 +87,7 @@ void AndroidBridge::shutdown() {
 	cache_vm = nullptr;
 }
 
-AndroidBridge::AndroidBridge(const char *p_class_name, const char *p_method, const char *p_signature, bool p_needs_activity) {
+AndroidBridge::AndroidBridge(const char *p_class_name, const char *p_method, const char *p_signature, References p_references) {
 	std::lock_guard<std::mutex> lock(cache_mutex);
 	vm = cache_vm;
 	if (!vm) return;
@@ -120,9 +120,13 @@ AndroidBridge::AndroidBridge(const char *p_class_name, const char *p_method, con
 	// App shuts down and releases the cache while Java is running.
 	bridge = static_cast<jclass>(env->NewLocalRef(cached.type));
 	if (failed() || !bridge) return;
-	if (p_needs_activity) {
+	if (p_references == References::ACTIVITY) {
 		activity = env->NewLocalRef(cache_activity);
 		if (failed() || !activity) return;
+	}
+	if (p_references == References::STRING_ARRAYS) {
+		string_type = static_cast<jclass>(env->NewLocalRef(cache_string));
+		if (failed() || !string_type) return;
 	}
 	method = known_method->second;
 }
@@ -145,8 +149,7 @@ jstring AndroidBridge::string(const godot::String &p_value) {
 }
 
 jobjectArray AndroidBridge::string_array(jsize size) {
-	std::lock_guard<std::mutex> lock(cache_mutex);
-	return cache_string && cache_vm == vm ? env->NewObjectArray(size, cache_string, nullptr) : nullptr;
+	return string_type ? env->NewObjectArray(size, string_type, nullptr) : nullptr;
 }
 
 godot::String java_string(JNIEnv *p_env, jstring p_value) {

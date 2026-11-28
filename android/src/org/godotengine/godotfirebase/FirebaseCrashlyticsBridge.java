@@ -15,32 +15,52 @@ public final class FirebaseCrashlyticsBridge {
     }
 
     public static void logMessage(String message, long requestId) {
-        FirebaseCrashlytics.getInstance().log(message);
-        complete(requestId);
+        try {
+            FirebaseCrashlytics.getInstance().log(message);
+            complete(requestId);
+        } catch (RuntimeException error) {
+            failLocalCall(requestId, error);
+        }
     }
 
     public static void setUserId(String userId, long requestId) {
-        FirebaseCrashlytics.getInstance().setUserId(userId);
-        complete(requestId);
+        try {
+            FirebaseCrashlytics.getInstance().setUserId(userId);
+            complete(requestId);
+        } catch (RuntimeException error) {
+            failLocalCall(requestId, error);
+        }
     }
 
     public static void setCollectionEnabled(boolean enabled, long requestId) {
-        FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(enabled);
-        complete(requestId);
+        try {
+            FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(enabled);
+            complete(requestId);
+        } catch (RuntimeException error) {
+            failLocalCall(requestId, error);
+        }
     }
 
     public static void setCustomKey(String key, String text, byte type, long integer, double decimal, long requestId) {
-        setCustomKey(FirebaseCrashlytics.getInstance(), key, text, type, integer, decimal);
-        complete(requestId);
+        try {
+            setCustomKey(FirebaseCrashlytics.getInstance(), key, text, type, integer, decimal);
+            complete(requestId);
+        } catch (RuntimeException error) {
+            failLocalCall(requestId, error);
+        }
     }
 
     public static void setCustomKeys(String[] keys, String[] texts, byte[] types, long[] integers, double[] decimals,
             long requestId) {
-        FirebaseCrashlytics crashlytics = FirebaseCrashlytics.getInstance();
-        for (int i = 0; i < keys.length; i++) {
-            setCustomKey(crashlytics, keys[i], texts[i], types[i], integers[i], decimals[i]);
+        try {
+            FirebaseCrashlytics crashlytics = FirebaseCrashlytics.getInstance();
+            for (int i = 0; i < keys.length; i++) {
+                setCustomKey(crashlytics, keys[i], texts[i], types[i], integers[i], decimals[i]);
+            }
+            complete(requestId);
+        } catch (RuntimeException error) {
+            failLocalCall(requestId, error);
         }
-        complete(requestId);
     }
 
     private static void setCustomKey(FirebaseCrashlytics crashlytics, String key, String text, byte type, long integer,
@@ -57,14 +77,18 @@ public final class FirebaseCrashlyticsBridge {
 
     public static void recordError(String name, String message, String[] functions, String[] files, int[] lines,
             long requestId) {
-        StackTraceElement[] stack = new StackTraceElement[lines.length];
-        for (int i = 0; i < stack.length; i++) {
-            stack[i] = new StackTraceElement("GDScript", functions[i], files[i], lines[i]);
+        try {
+            StackTraceElement[] stack = new StackTraceElement[lines.length];
+            for (int i = 0; i < stack.length; i++) {
+                stack[i] = new StackTraceElement("GDScript", functions[i], files[i], lines[i]);
+            }
+            GodotNonfatalError error = new GodotNonfatalError(name, message);
+            error.setStackTrace(stack);
+            FirebaseCrashlytics.getInstance().recordException(error);
+            complete(requestId);
+        } catch (RuntimeException error) {
+            failLocalCall(requestId, error);
         }
-        GodotNonfatalError error = new GodotNonfatalError(name, message);
-        error.setStackTrace(stack);
-        FirebaseCrashlytics.getInstance().recordException(error);
-        complete(requestId);
     }
 
     public static void request(String operation, long requestId) {
@@ -98,8 +122,12 @@ public final class FirebaseCrashlyticsBridge {
             }
             complete(requestId);
         } catch (Exception error) {
-            fail(requestId, "Crashlytics local call failed: " + error.getClass().getSimpleName());
+            failLocalCall(requestId, error);
         }
+    }
+
+    private static void failLocalCall(long id, Exception error) {
+        fail(id, "Crashlytics local call failed: " + error.getClass().getSimpleName());
     }
 
     private static void complete(long id) { nativeComplete(id, 0, "", false, false); }

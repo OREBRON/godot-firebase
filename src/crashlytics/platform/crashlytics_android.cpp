@@ -61,7 +61,7 @@ bool send_key(const godot::Dictionary &data, jlong id) {
 }
 
 bool send_keys(const godot::Dictionary &keys, jlong id) {
-	AndroidBridge jni(bridge_class, "setCustomKeys", "([Ljava/lang/String;[Ljava/lang/String;[B[J[DJ)V");
+	AndroidBridge jni(bridge_class, "setCustomKeys", "([Ljava/lang/String;[Ljava/lang/String;[B[J[DJ)V", AndroidBridge::References::STRING_ARRAYS);
 	if (!jni.method || keys.size() > std::numeric_limits<jsize>::max()) return false;
 	const auto size = static_cast<jsize>(keys.size());
 	const auto send = [&] {
@@ -104,7 +104,7 @@ bool send_keys(const godot::Dictionary &keys, jlong id) {
 }
 
 bool send_error(const godot::Dictionary &data, jlong id) {
-	AndroidBridge jni(bridge_class, "recordError", "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[IJ)V");
+	AndroidBridge jni(bridge_class, "recordError", "(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[IJ)V", AndroidBridge::References::STRING_ARRAYS);
 	if (!jni.method) return false;
 	const godot::Array stack = data["stack"];
 	if (stack.size() > std::numeric_limits<jsize>::max()) return false;

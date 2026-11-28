@@ -48,7 +48,7 @@ void request_platform_credential(const std::string &provider, const PlatformCred
 		done({false, {}, kUnsupported, provider + " sign-in is not supported on Android"});
 		return;
 	}
-	AndroidBridge jni("org.godotengine.godotfirebase.FirebaseAuthBridge", "request", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;J)V", true);
+	AndroidBridge jni("org.godotengine.godotfirebase.FirebaseAuthBridge", "request", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;J)V", AndroidBridge::References::ACTIVITY);
 	if (!jni.method) {
 		done({false, {}, kUnavailable, "FirebaseAuthBridge is missing from the Android export"});
 		return;
@@ -77,7 +77,7 @@ void clear_platform_credential_state() {
 		std::lock_guard<std::mutex> lock(callbacks_mutex);
 		callbacks.clear();
 	}
-	AndroidBridge jni("org.godotengine.godotfirebase.FirebaseAuthBridge", "clearState", "(Landroid/app/Activity;)V", true);
+	AndroidBridge jni("org.godotengine.godotfirebase.FirebaseAuthBridge", "clearState", "(Landroid/app/Activity;)V", AndroidBridge::References::ACTIVITY);
 	if (!jni.method) return;
 	jni.env->CallStaticVoidMethod(jni.bridge, jni.method, jni.activity);
 	jni.failed();
