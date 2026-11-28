@@ -84,6 +84,10 @@ jobs:
           test -x "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-readelf"
           "$JAVA_HOME/bin/javac" -version
 
+      - name: Test Android JNI cache in a host JVM
+        if: inputs.artifact == 'godot-firebase'
+        run: bash tests/test_android_jni_cache.sh
+
       - name: Install locked CocoaPods
         if: contains(format(',{0},', inputs.modules), ',auth,')
         run: bash tools/setup_cocoapods_ci.sh
