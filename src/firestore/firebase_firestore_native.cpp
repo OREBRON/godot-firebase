@@ -1,7 +1,6 @@
 #include "firebase_firestore_native.h"
 
 #include <cstdint>
-#include <limits>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -9,6 +8,7 @@
 #include <godot_cpp/core/class_db.hpp>
 
 #include "../core/firebase_app_native.h"
+#include "firestore_validation.h"
 #include "value_convert.h"
 
 using firebase::Future;
@@ -32,129 +32,12 @@ using godot::Variant;
 
 namespace godot_firebase {
 
+using namespace firestore_validation;
+
 namespace {
 
 Outcome invalid(const String &p_reason) {
 	return Outcome::failure(kInvalidArgument, p_reason);
-}
-
-bool is_string(const Variant &p_value) {
-	return p_value.get_type() == Variant::STRING || p_value.get_type() == Variant::STRING_NAME;
-}
-
-// Cursor keys of FirebaseFirestore.CURSOR_KEYS, in the order build_query() applies them.
-const char *const kCursorKeys[] = { "start_at", "start_after", "end_at", "end_before" };
-
-bool is_list_op(const String &p_op) {
-	return p_op == "in" || p_op == "not-in" || p_op == "array-contains-any";
-}
-
-bool is_document_id(const Variant &p_id) {
-	return is_string(p_id) && !String(p_id).is_empty() && !String(p_id).contains("/");
-}
-
-// Same rules as FirebaseFirestore._validate_filters(); query_core ConflictingOps() permits
-// several inequality, "in" and "array-contains-any" filters. The array-contains rules are the server's.
-String validate_filters(const Array &p_filters) {
-	int not_equal = 0;
-	int not_in = 0;
-	int array_contains = 0;
-	bool array_contains_any = false;
-	bool disjunctive = false;
-	for (int64_t i = 0; i < p_filters.size(); ++i) {
-		if (p_filters[i].get_type() != Variant::ARRAY) {
-			return "filter must be [field path, op, value]";
-		}
-		const Array filter = p_filters[i];
-		if (filter.size() != 3 || !is_field_path(filter[0]) || !is_string(filter[1])) {
-			return "filter must be [field path, op, value]";
-		}
-		const String op = filter[1];
-		if (op != "==" && op != "!=" && op != "<" && op != "<=" && op != ">" && op != ">=" && op != "array-contains" && !is_list_op(op)) {
-			return "unknown filter operator " + op;
-		}
-		not_equal += op == "!=" ? 1 : 0;
-		not_in += op == "not-in" ? 1 : 0;
-		array_contains += op == "array-contains" ? 1 : 0;
-		array_contains_any = array_contains_any || op == "array-contains-any";
-		disjunctive = disjunctive || op == "in" || array_contains_any;
-		Array values;
-		if (is_list_op(op)) {
-			const int64_t max_values = op == "not-in" ? 10 : 30;
-			if (filter[2].get_type() != Variant::ARRAY || Array(filter[2]).is_empty() || Array(filter[2]).size() > max_values) {
-				return op + String(" needs an array with 1-") + String::num_int64(max_values) + String(" values");
-			}
-			values = filter[2];
-		} else {
-			values.push_back(filter[2]);
-		}
-		const bool document_id = String(filter[0]) == "__name__";
-		if (document_id && op.begins_with("array-contains")) {
-			return "document IDs cannot use " + op;
-		}
-		for (int64_t j = 0; j < values.size(); ++j) {
-			if (document_id && !is_document_id(values[j])) {
-				return "document ID must be a non-empty string without '/'";
-			}
-		}
-	}
-	if (not_equal > 1 || not_in > 1) {
-		return "a query supports only one != and one not-in filter";
-	}
-	if (not_in > 0 && (not_equal > 0 || disjunctive)) {
-		return "not-in cannot be combined with !=, in or array-contains-any";
-	}
-	if (array_contains > 1 || (array_contains > 0 && array_contains_any)) {
-		return "a query supports only one array-contains filter, not combined with array-contains-any";
-	}
-	return String();
-}
-
-// Same rules as FirebaseFirestore._validate_cursor(); value conversion is checked by build_query().
-String validate_cursor(const Dictionary &p_cursor, const Array &p_order_by) {
-	if ((p_cursor.has("start_at") && p_cursor.has("start_after")) || (p_cursor.has("end_at") && p_cursor.has("end_before"))) {
-		return "a cursor has at most one start and one end";
-	}
-	const Array keys = p_cursor.keys();
-	for (int64_t i = 0; i < keys.size(); ++i) {
-		const Variant key = keys[i];
-		const bool known = is_string(key) && (String(key) == kCursorKeys[0] || String(key) == kCursorKeys[1] || String(key) == kCursorKeys[2] || String(key) == kCursorKeys[3]);
-		if (!known) {
-			return "unknown cursor key";
-		}
-		// The SDKs abort on more values than explicit orders, or a bad document ID for __name__.
-		const Variant values = p_cursor[key];
-		if (values.get_type() != Variant::ARRAY || Array(values).is_empty() || Array(values).size() > p_order_by.size()) {
-			return String(key) + " needs a value for each leading order_by field";
-		}
-		for (int64_t j = 0; j < Array(values).size(); ++j) {
-			if (String(Array(p_order_by[j])[0]) == "__name__" && !is_document_id(Array(values)[j])) {
-				return "document ID must be a non-empty string without '/'";
-			}
-		}
-	}
-	return String();
-}
-
-// Validate query shapes/combinations before any SDK builder can throw/abort.
-String validate_query(const Array &p_filters, const Array &p_order_by, int64_t p_limit, const Dictionary &p_cursor) {
-	const String reason = validate_filters(p_filters);
-	if (!reason.is_empty()) {
-		return reason;
-	}
-	for (int64_t i = 0; i < p_order_by.size(); ++i) {
-		if (p_order_by[i].get_type() != Variant::ARRAY) {
-			return "order must be [field path, asc | desc]";
-		}
-		const Array order = p_order_by[i];
-		if (order.size() != 2 || !is_field_path(order[0]) || !is_string(order[1]) || (String(order[1]) != "asc" && String(order[1]) != "desc")) {
-			return "order must be [field path, asc | desc]";
-		}
-	}
-	if (p_limit > std::numeric_limits<int32_t>::max()) {
-		return "limit must be at most 2147483647";
-	}
-	return validate_cursor(p_cursor, p_order_by);
 }
 
 bool parse_source(const String &p_source, Source &r_source) {

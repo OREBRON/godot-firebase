@@ -32,9 +32,4 @@ godot::Dictionary to_snapshot(const firebase::firestore::DocumentSnapshot &p_sna
 
 godot::Dictionary to_metadata(const firebase::firestore::SnapshotMetadata &p_metadata);
 
-bool is_document_path(const godot::String &p_path);
-bool is_collection_path(const godot::String &p_path);
-// A dotted field path the SDK accepts: no empty segment and none of ~*/[].
-bool is_field_path(const godot::Variant &p_path);
-
 } // namespace godot_firebase
