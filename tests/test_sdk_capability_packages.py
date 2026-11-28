@@ -143,6 +143,25 @@ class DevelopmentPackageTests(unittest.TestCase):
         for relative in notices:
             self.assertIn("addons/firebase/" + relative, files)
 
+    def test_upstream_notices_ship_unchanged_in_single_and_full_packages(self):
+        addon = ROOT / "addons/firebase"
+        index = addon / "THIRD_PARTY_NOTICES.md"
+        self.assertTrue(index.is_file(), "The addon must ship a third-party notice index")
+        notices = list((addon / "third_party_notices").glob("*/*"))
+        self.assertTrue(notices, "The addon must ship the upstream notice texts")
+        for source in [index, *notices]:
+            destination = self.addon / source.relative_to(addon)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, destination)
+
+        for selection in ("auth", ",".join(MODULES)):
+            with self.subTest(selection=selection):
+                name, _ = self.package(selection)
+                with zipfile.ZipFile(self.root / "build/dist" / name) as archive:
+                    for source in [index, *notices]:
+                        member = "addons/firebase/" + source.relative_to(addon).as_posix()
+                        self.assertEqual(archive.read(member), source.read_bytes(), member)
+
     def test_files_outside_allowlist_fail_the_package(self):
         (self.addon / "bin/modules.txt").write_text("auth\n")
         bom_config = b"\xef\xbb\xbf" + json.dumps({"project_info": {}, "client": []}).encode()

@@ -43,53 +43,11 @@ jobs:
         with:
           lfs: true
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: '3.12'
       - name: Install the pinned Godot editor
-        run: |
-          set -euo pipefail
-          source tools/versions.env
-          export GODOT_VERSION GODOT_LINUX_SHA512 GODOT_WINDOWS_SHA512 GODOT_MACOS_SHA512
-          python - <<'PY'
-          import hashlib
-          import os
-          from pathlib import Path
-          import platform
-          import subprocess
-          import urllib.request
-          import zipfile
-
-          target = os.environ['DESKTOP_PLATFORM']
-          expected_arch = os.environ['DESKTOP_ARCH']
-          actual_arch = platform.machine().lower()
-          assert actual_arch in ({'arm64', 'aarch64'} if expected_arch == 'arm64' else {'x86_64', 'amd64'}), actual_arch
-          version = os.environ['GODOT_VERSION']
-          suffix = {'linux': 'linux.x86_64', 'windows': 'win64.exe', 'macos': 'macos.universal'}[target]
-          asset = f'Godot_v{version}-stable_{suffix}.zip'
-          base = f'https://github.com/godotengine/godot-builds/releases/download/{version}-stable/'
-          directory = Path(os.environ['RUNNER_TEMP']) / 'godot'
-          directory.mkdir(parents=True, exist_ok=True)
-          archive = directory / asset
-          urllib.request.urlretrieve(base + asset, archive)
-          actual_sha512 = hashlib.sha512(archive.read_bytes()).hexdigest()
-          pin = f'GODOT_{target.upper()}_SHA512'
-          assert actual_sha512 == os.environ[pin], f'Godot SHA-512 mismatch for {asset} (got {actual_sha512}); update {pin} in tools/versions.env'
-          with zipfile.ZipFile(archive) as source:
-              source.extractall(directory)
-          if target == 'macos':
-              executable = directory / 'Godot.app/Contents/MacOS/Godot'
-          elif target == 'windows':
-              executable = next(directory.glob('*_console.exe'))
-          else:
-              executable = directory / asset.removesuffix('.zip')
-          executable.chmod(0o755)
-          actual = subprocess.check_output([str(executable), '--version'], text=True).strip()
-          assert actual.startswith(version + '.stable.'), actual
-          print(actual)
-          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as environment:
-              environment.write(f'GODOT={executable}\n')
-          PY
+        uses: ./.github/actions/setup-godot
+        with:
+          platform: ${{ matrix.platform }}
+          arch: ${{ matrix.arch }}
       # Test the committed LFS binaries before any compiler can replace them.
       - name: Editor import, Firebase mock startup and stock tests
         run: python tools/run_tests.py
@@ -101,11 +59,62 @@ jobs:
         run: python tests/test_ios_auth_error_codes.py
       - name: Test toolchain pins
         run: python tests/test_toolchain_pins.py
-      - name: Test copied workflow steps
-        run: python tests/test_workflow_copies.py
+      - name: Test workflow isolation and package selections
+        run: python tests/test_workflow_isolation.py
+      - name: Test Crashlytics symbol upload scope with local fixtures
+        if: matrix.platform == 'linux'
+        run: python tests/test_crashlytics_symbol_upload.py
+      - name: Test Android Java bridges with a host JVM
+        if: matrix.platform == 'linux'
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64:?JDK 17 is required on the Linux runner}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          python tests/test_android_java_bridges.py
       - name: Test Linux stub architecture check
         run: python tests/test_desktop_stub_build.py
       - name: Verify desktop source can be rebuilt
         run: python tools/build_desktop_stub.py --platform "$DESKTOP_PLATFORM" --arch "$DESKTOP_ARCH"
       - name: Test rebuilt library with editor import and stock tests
         run: python tools/run_tests.py
+
+  native-runtime:
+    name: Linux native runtime fixture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install the pinned Godot editor
+        uses: ./.github/actions/setup-godot
+        with:
+          platform: linux
+          arch: x86_64
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.11.32'
+          enable-cache: false
+      - name: Fetch pinned godot-cpp and verify the Firebase C++ archive
+        run: |
+          set -euo pipefail
+          source tools/versions.env
+
+          git init --quiet third_party/godot-cpp
+          git -C third_party/godot-cpp fetch --quiet --depth=1 https://github.com/godotengine/godot-cpp.git "$GODOT_CPP_COMMIT"
+          git -C third_party/godot-cpp checkout --quiet --detach "$GODOT_CPP_COMMIT"
+
+          archive="$(mktemp "$RUNNER_TEMP/firebase-cpp.XXXXXX")"
+          trap 'rm -f "$archive"' EXIT
+          curl --fail --location --silent --show-error --retry 3 --output "$archive" \
+            "https://dl.google.com/firebase/sdk/cpp/firebase_cpp_sdk_${FIREBASE_CPP_VERSION}.zip"
+          printf '%s  %s\n' "$FIREBASE_CPP_SHA256" "$archive" | sha256sum -c -
+          unzip -q "$archive" 'firebase_cpp_sdk/include/*' \
+            'firebase_cpp_sdk/libs/linux/x86_64/cxx11/libfirebase_app.a' -d "$RUNNER_TEMP"
+          echo "FIREBASE_CPP_SDK=$RUNNER_TEMP/firebase_cpp_sdk" >> "$GITHUB_ENV"
+      - name: Build and run the native fixture in headless Godot
+        run: python tests/test_native_runtime.py

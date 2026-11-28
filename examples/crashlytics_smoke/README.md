@@ -24,6 +24,25 @@ tools/upload_crashlytics_symbols.sh android --binary game/lib/arm64-v8a/libgodot
 tools/upload_crashlytics_symbols.sh ios --binary Game.app/Game --symbols Game.app.dSYM --config game/GoogleService-Info.plist --upload-tool /path/to/FirebaseCrashlytics/upload-symbols
 ```
 
-Android uses the game export's generated Gradle configuration, verifies identical game JSON, and enables explicit symbol upload through a project property. Optional mapping upload requires the supplied mapping to equal that variant's output. Run once per unstripped-library directory/ABI as appropriate. No credentials or game configuration belong in prebuilt SDK artifacts.
+Android uses the game export's generated Gradle configuration, verifies identical game JSON, and enables explicit symbol upload through a project property. Optional mapping upload requires the supplied mapping to equal that variant's output. Run once per unstripped ELF and ABI. The helper verifies a private copy of the selected ELF and gives Gradle a directory containing only that copy. Gradle generates symbols in a temporary output directory for each invocation, so files from earlier Gradle runs cannot enter the upload. No credentials or game configuration belong in prebuilt SDK artifacts.
+
+
+### Offline Android symbol scope check
+
+On Linux with Godot, Java 17, Android SDK 36, and Gradle 8.11.1 with cached export dependencies, run:
+
+```sh
+python3 tests/test_crashlytics_symbol_upload.py
+python3 tools/test_crashlytics_symbol_generation.py --gradle /path/to/gradle-8.11.1/bin/gradle
+```
+
+The Gradle check uses the generated export configuration and runs only `generateCrashlyticsSymbolFileDebug` with `--offline`. It first passes the shared directory, then runs the upload helper with a local shim that substitutes generation for upload. Both runs use the same export, with the first run's output still on disk.
+
+| ELF | GNU build ID | Generated from shared directory | Generated with the helper |
+| --- | --- | --- | --- |
+| Selected | `1111111111111111111111111111111111111111` | Yes | Yes |
+| Sibling | `2222222222222222222222222222222222222222` | Yes | No |
+
+The values are the `INFO CODE_ID` fields read from the generated Breakpad files with Crashlytics Gradle plugin 3.0.8. The check uses synthetic ELFs and exercises symbol generation only.
 
 Acceptance still requires two independently configured games consuming the same SDK artifacts, a startup-disabled fresh install, crash/restart, R8-enabled Android export, signed iOS archive, matching IDs, and console symbolication of the known frame. A mock, compilation, or matching-ID check does not establish any of those runtime outcomes.

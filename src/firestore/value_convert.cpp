@@ -1,11 +1,12 @@
 #include "value_convert.h"
 
+#include "firestore_validation.h"
+
 #include <vector>
 
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
-#include <godot_cpp/variant/utility_functions.hpp>
 
 #include "../core/outcome.h"
 
@@ -20,18 +21,17 @@ using godot::Variant;
 
 namespace godot_firebase {
 
+using namespace firestore_validation;
+
 namespace {
 
 // Tags of addons/firebase/firestore/firebase_value.gd.
-const char *const kTag = "__firebase__";
 const char *const kTimestamp = "timestamp";
 const char *const kServerTimestamp = "server_timestamp";
 const char *const kIncrement = "increment";
 const char *const kDelete = "delete";
 const char *const kGeoPoint = "geo_point";
 const char *const kReference = "reference";
-const char *const kArrayUnion = "array_union";
-const char *const kArrayRemove = "array_remove";
 
 // Reasons server_timestamp(), increment() and delete_field() are not allowed.
 const char *const kInArray = "cannot be inside an array";
@@ -42,81 +42,8 @@ constexpr int64_t kMinSeconds = -62135596800;
 constexpr int64_t kMaxSeconds = 253402300799;
 constexpr int64_t kNanosPerSecond = 1000000000;
 
-bool is_string(const Variant &p_value) {
-	return p_value.get_type() == Variant::STRING || p_value.get_type() == Variant::STRING_NAME;
-}
-
 bool is_number(const Variant &p_value) {
 	return p_value.get_type() == Variant::INT || p_value.get_type() == Variant::FLOAT;
-}
-
-bool is_array_transform(const Dictionary &p_value) {
-	const Variant tag = p_value.get(kTag, Variant());
-	return is_string(tag) && (String(tag) == kArrayUnion || String(tag) == kArrayRemove);
-}
-
-bool is_reserved_segment(const String &p_segment) {
-	return p_segment.begins_with("__") && p_segment.ends_with("__");
-}
-
-// Same rule as FirebaseValue.is_reserved_field_name(): the SDK aborts when a
-// written field name begins and ends with "__". A `p_path` (update key) is
-// dotted, so each segment is a field name; other map keys are literal names.
-bool is_reserved_field_name(const String &p_name, bool p_path) {
-	if (!p_path) {
-		return is_reserved_segment(p_name);
-	}
-	const godot::PackedStringArray segments = p_name.split(".");
-	for (int64_t i = 0; i < segments.size(); i++) {
-		if (is_reserved_segment(segments[i])) {
-			return true;
-		}
-	}
-	return false;
-}
-
-// Firestore's published map/array field depth limit. The document root is 0;
-// tagged timestamp/transform dictionaries represent scalar FieldValues.
-String validate_structure(const Variant &p_value, std::vector<Variant> &p_ancestors, int p_depth, bool p_document_root = false) {
-	const Variant::Type type = p_value.get_type();
-	if (type != Variant::DICTIONARY && type != Variant::ARRAY) {
-		return type >= Variant::PACKED_INT32_ARRAY && type <= Variant::PACKED_STRING_ARRAY && p_depth > 20 ? String("data exceeds 20 map/array field levels") : String();
-	}
-	if (type == Variant::DICTIONARY && Dictionary(p_value).has(kTag) && !p_document_root) {
-		// Array transform elements sit at the level of the field they change.
-		const Variant elements = Dictionary(p_value).get("elements", Variant());
-		return is_array_transform(p_value) && elements.get_type() == Variant::ARRAY ? validate_structure(elements, p_ancestors, p_depth) : String();
-	}
-	if (p_depth > 20) {
-		return "data exceeds 20 map/array field levels";
-	}
-	for (const Variant &ancestor : p_ancestors) {
-		if (godot::UtilityFunctions::is_same(p_value, ancestor)) {
-			return "data contains a container cycle";
-		}
-	}
-	p_ancestors.push_back(p_value);
-	String reason;
-	if (type == Variant::DICTIONARY) {
-		const Dictionary map = p_value;
-		const Array keys = map.keys();
-		for (int64_t i = 0; i < keys.size(); ++i) {
-			reason = validate_structure(map[keys[i]], p_ancestors, p_depth + 1);
-			if (!reason.is_empty()) {
-				break;
-			}
-		}
-	} else {
-		const Array items = p_value;
-		for (int64_t i = 0; i < items.size(); ++i) {
-			reason = validate_structure(items[i], p_ancestors, p_depth + 1);
-			if (!reason.is_empty()) {
-				break;
-			}
-		}
-	}
-	p_ancestors.pop_back();
-	return reason;
 }
 
 // `p_sentinel_reason` is null when server_timestamp() and increment() are allowed.
@@ -322,18 +249,8 @@ String convert(Firestore *p_db, const Variant &p_value, bool p_in_array, const c
 	}
 }
 
-int segment_count(const String &p_path) {
-	if (p_path.is_empty()) {
-		return 0;
-	}
-	const godot::PackedStringArray segments = p_path.split("/");
-	return segments.has("") ? 0 : static_cast<int>(segments.size());
-}
-
-// `p_path_keys` is true when the top-level keys are dotted update paths.
 String to_document(Firestore *p_db, const Dictionary &p_data, bool p_allow_delete, bool p_path_keys, MapFieldValue &r_out) {
-	std::vector<Variant> ancestors;
-	const String reason = validate_structure(p_data, ancestors, 0, true);
+	const String reason = validate_structure(p_data, 0, true);
 	return reason.is_empty() ? convert_map(p_db, p_data, p_allow_delete, nullptr, p_path_keys, r_out) : reason;
 }
 
@@ -424,15 +341,13 @@ String to_update_field_value(Firestore *p_db, const Dictionary &p_data, MapField
 }
 
 String to_query_value(Firestore *p_db, const Variant &p_value, FieldValue &r_out) {
-	std::vector<Variant> ancestors;
-	const String reason = validate_structure(p_value, ancestors, 1);
+	const String reason = validate_structure(p_value, 1);
 	return reason.is_empty() ? convert(p_db, p_value, false, kInQuery, false, r_out) : reason;
 }
 
 String to_query_values(Firestore *p_db, const Array &p_items, std::vector<FieldValue> &r_out) {
 	for (int64_t i = 0; i < p_items.size(); i++) {
-		std::vector<Variant> ancestors;
-		const String reason = validate_structure(p_items[i], ancestors, 1);
+		const String reason = validate_structure(p_items[i], 1);
 		if (!reason.is_empty()) {
 			return reason;
 		}
@@ -465,31 +380,6 @@ Dictionary to_metadata(const firebase::firestore::SnapshotMetadata &p_metadata) 
 	metadata["is_from_cache"] = p_metadata.is_from_cache();
 	metadata["has_pending_writes"] = p_metadata.has_pending_writes();
 	return metadata;
-}
-
-bool is_document_path(const String &p_path) {
-	const int count = segment_count(p_path);
-	return count > 0 && count % 2 == 0;
-}
-
-bool is_collection_path(const String &p_path) {
-	return segment_count(p_path) % 2 == 1;
-}
-
-bool is_field_path(const Variant &p_path) {
-	if (!is_string(p_path)) {
-		return false;
-	}
-	const String path = p_path;
-	if (path.is_empty() || path.split(".").has("")) {
-		return false;
-	}
-	for (const char *forbidden : { "~", "*", "/", "[", "]" }) {
-		if (path.contains(forbidden)) {
-			return false;
-		}
-	}
-	return true;
 }
 
 } // namespace godot_firebase

@@ -1,0 +1,26 @@
+# Linux x86_64 test extension. All production sources are compiled unmodified.
+import os
+import re
+
+with open("tools/versions.env", encoding="utf-8") as versions:
+    ARGUMENTS["api_version"] = re.search(r"^GODOT_API_VERSION=(.*)$", versions.read(), re.M).group(1)
+ARGUMENTS.update(platform="linux", arch="x86_64", target="template_debug",
+                 build_profile=os.path.abspath("tests/fixtures/native/godot_cpp_profile.json"))
+env = SConscript("third_party/godot-cpp/SConstruct",
+                 variant_dir="build/native-tests/godot-cpp", duplicate=1).Clone()
+
+sdk = os.environ.get("FIREBASE_CPP_SDK", "third_party/firebase_cpp_sdk")
+lib_dir = os.path.join(sdk, "libs/linux/x86_64/cxx11")
+env.Append(CPPPATH=["src", os.path.join(sdk, "include")])
+env.Append(LIBPATH=[lib_dir], LIBS=["firebase_app", "pthread"])
+env.Append(LINKFLAGS=["-Wl,--no-undefined,--exclude-libs,ALL"])
+
+sources = [
+    "tests/fixtures/native/fixture.cpp",
+    "src/core/firebase_module_native.cpp",
+    "src/core/variant_convert.cpp",
+    "src/firestore/firestore_validation.cpp",
+]
+# Distinct object paths let this coexist with Android and iOS builds.
+objects = [env.SharedObject("build/native-tests/" + str(source) + ".os", source) for source in sources]
+Default(env.SharedLibrary("build/native-tests/libfirebase_test.so", objects))

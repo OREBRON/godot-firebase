@@ -90,8 +90,7 @@ python3 tools/ios_signing.py verify-package build/dist/godot-firebase.zip \
 ```
 
 `tools/release.sh` bu imzalama kapısını zorunlu kullanır ve doğrulanmış ZIP,
-semboller ve checksum'u tag'in release'ine yükler. `build.yml`, `packages.yml` ve
-`sdk-capabilities.yml` imzasız paketler; bunlar yalnız derleme ve test kanıtıdır.
+semboller ve checksum'u tag'in release'ine yükler. `packages.yml`, ortak `build.yml` üzerinden imzasız derleme ve test artifact'ları üretir.
 
 ## Godot export ve son IPA kapısı
 
@@ -138,7 +137,7 @@ semboller ve checksum'u tag'in release'ine yükler. `build.yml`, `packages.yml` 
 - Aynı test dosyası macOS'ta `IOS_SIGNING_IDENTITY` varsa Xcode ile küçük gerçek
   device/simulator Mach-O dosyaları üretir, üretim framework/paketleme akışından
   geçirir ve binary değiştirildiğinde doğrulamanın reddettiğini sınar.
-  `build.yml` bu testi kimlik preflight'ından sonra çalıştırır.
+  `packages.yml` bu testi Linux editör job'ında çalıştırır.
 - Bu değişikliğin Linux oturumunda gerçek Keychain/codesign, Godot iOS export'u,
   son Sushi Fusion IPA'sı ve App Store yüklemesi çalıştırılmadı. Gerçek SDK ZIP'i,
   temiz Godot export'u ve son oyun IPA'sının macOS kanıtı release kabulünde

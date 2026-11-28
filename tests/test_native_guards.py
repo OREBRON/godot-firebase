@@ -20,8 +20,7 @@ CASES = json.loads((ROOT / "tests/fixtures/guard_cases.json").read_text(encoding
 # Production definitions, by file and leading text, in dependency order.
 GUARDS = {
 	"src/database/firebase_database_native.cpp": ["constexpr int kMaxDepth", "bool is_valid_key(", "bool is_valid_path(", "bool is_readable_path("],
-	"src/firestore/value_convert.cpp": ["bool is_string(", "bool is_reserved_segment(", "bool is_reserved_field_name(", "int segment_count(", "bool is_document_path(", "bool is_collection_path(", "bool is_field_path("],
-	"src/firestore/firebase_firestore_native.cpp": ["bool is_document_id("],
+	"src/firestore/firestore_validation.cpp": ["bool is_string(", "bool is_reserved_segment(", "bool is_reserved_field_name(", "int segment_count(", "bool is_document_path(", "bool is_collection_path(", "bool is_field_path(", "bool is_document_id("],
 	"src/storage/firebase_storage_native.cpp": ["bool is_file_path("],
 	"src/analytics/firebase_analytics_native.cpp": ["String validate_name(", "String validate_property("],
 }
