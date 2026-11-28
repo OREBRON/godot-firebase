@@ -61,8 +61,8 @@ jobs:
         with:
           name: editor-libraries
           path: |
-            addons/firebase/bin/linux/
-            addons/firebase/bin/windows/
+            addons/firebase/bin/linux/libgodot_firebase.linux.x86_64.so
+            addons/firebase/bin/windows/libgodot_firebase.windows.x86_64.dll
           if-no-files-found: error
           retention-days: 1
           overwrite: true

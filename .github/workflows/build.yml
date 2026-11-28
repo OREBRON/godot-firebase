@@ -107,9 +107,13 @@ jobs:
           name: editor-libraries
           path: build/editor-libraries
 
+      - name: Stage Linux and Windows editor libraries
+        run: |
+          cp build/editor-libraries/linux/libgodot_firebase.linux.x86_64.so addons/firebase/bin/linux/
+          cp build/editor-libraries/windows/libgodot_firebase.windows.x86_64.dll addons/firebase/bin/windows/
+
       - name: Build iOS, Android and macOS editor libraries
         run: |
-          cp -R build/editor-libraries/. addons/firebase/bin/
           tools/build.sh --platforms ios,android,macos --modules "$MODULE_SELECTION"
           test "$(cat addons/firebase/bin/modules.txt)" = "$MODULE_SELECTION"
 
