@@ -64,6 +64,12 @@ jobs:
       - name: Test Crashlytics symbol upload scope with local fixtures
         if: matrix.platform == 'linux'
         run: python tests/test_crashlytics_symbol_upload.py
+      - name: Test Android Java bridges with a host JVM
+        if: matrix.platform == 'linux'
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64:?JDK 17 is required on the Linux runner}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          python tests/test_android_java_bridges.py
       - name: Test Linux stub architecture check
         run: python tests/test_desktop_stub_build.py
       - name: Verify desktop source can be rebuilt
