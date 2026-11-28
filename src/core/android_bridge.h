@@ -9,7 +9,10 @@ namespace godot_firebase {
 // Godot's render thread is attached natively, so FindClass cannot see the
 // game's classes: the bridge loads through the activity's class loader.
 struct AndroidBridge {
-	explicit AndroidBridge(const char *p_class_name);
+	// Class and method identifiers must be string literals.
+	AndroidBridge(const char *p_class_name, const char *p_method, const char *p_signature, bool p_needs_activity = false);
+	static bool start(JNIEnv *p_env, jobject p_activity);
+	static void shutdown();
 	~AndroidBridge();
 	AndroidBridge(const AndroidBridge &) = delete;
 	AndroidBridge &operator=(const AndroidBridge &) = delete;
@@ -17,15 +20,18 @@ struct AndroidBridge {
 	// Clears a pending Java exception; true when one was pending.
 	bool failed();
 	jstring string(const godot::String &p_value);
+	jobjectArray string_array(jsize size);
 
-	JavaVM *vm = nullptr;
 	JNIEnv *env = nullptr;
 	jobject activity = nullptr;
 	// nullptr when the class is missing from the Android export.
 	jclass bridge = nullptr;
+	jmethodID method = nullptr;
 
 private:
+	JavaVM *vm = nullptr;
 	bool attached = false;
+	bool local_frame = false;
 };
 
 // Copy of a Java string; empty for null.

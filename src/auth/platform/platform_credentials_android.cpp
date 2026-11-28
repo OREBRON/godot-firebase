@@ -48,10 +48,8 @@ void request_platform_credential(const std::string &provider, const PlatformCred
 		done({false, {}, kUnsupported, provider + " sign-in is not supported on Android"});
 		return;
 	}
-	AndroidBridge jni("org.godotengine.godotfirebase.FirebaseAuthBridge");
-	jmethodID request = jni.bridge ? jni.env->GetStaticMethodID(jni.bridge, "request", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;J)V") : nullptr;
-	if (!request) {
-		if (jni.env && jni.env->ExceptionCheck()) jni.env->ExceptionClear();
+	AndroidBridge jni("org.godotengine.godotfirebase.FirebaseAuthBridge", "request", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;J)V", true);
+	if (!jni.method) {
 		done({false, {}, kUnavailable, "FirebaseAuthBridge is missing from the Android export"});
 		return;
 	}
@@ -60,13 +58,12 @@ void request_platform_credential(const std::string &provider, const PlatformCred
 		std::lock_guard<std::mutex> lock(callbacks_mutex);
 		callbacks.emplace(id, PendingRequest{provider, std::move(done)});
 	}
-	jstring java_provider = jni.env->NewStringUTF(provider.c_str());
-	jstring java_client = jni.env->NewStringUTF(options.google_web_client_id.c_str());
-	jni.env->CallStaticVoidMethod(jni.bridge, request, jni.activity, java_provider, java_client, static_cast<jlong>(id));
-	jni.env->DeleteLocalRef(java_provider);
-	jni.env->DeleteLocalRef(java_client);
-	if (jni.env->ExceptionCheck()) {
-		jni.env->ExceptionClear();
+	const jstring java_provider = jni.env->NewStringUTF(provider.c_str());
+	const jstring java_client = java_provider ? jni.env->NewStringUTF(options.google_web_client_id.c_str()) : nullptr;
+	if (java_client) {
+		jni.env->CallStaticVoidMethod(jni.bridge, jni.method, jni.activity, java_provider, java_client, static_cast<jlong>(id));
+	}
+	if (jni.failed() || !java_client) {
 		finish(id, {false, {}, kUnavailable, "Android provider bridge failed"});
 	}
 }
@@ -80,11 +77,10 @@ void clear_platform_credential_state() {
 		std::lock_guard<std::mutex> lock(callbacks_mutex);
 		callbacks.clear();
 	}
-	AndroidBridge jni("org.godotengine.godotfirebase.FirebaseAuthBridge");
-	if (!jni.bridge) return;
-	jmethodID clear = jni.env->GetStaticMethodID(jni.bridge, "clearState", "(Landroid/app/Activity;)V");
-	if (clear) jni.env->CallStaticVoidMethod(jni.bridge, clear, jni.activity);
-	if (jni.env->ExceptionCheck()) jni.env->ExceptionClear();
+	AndroidBridge jni("org.godotengine.godotfirebase.FirebaseAuthBridge", "clearState", "(Landroid/app/Activity;)V", true);
+	if (!jni.method) return;
+	jni.env->CallStaticVoidMethod(jni.bridge, jni.method, jni.activity);
+	jni.failed();
 }
 } // namespace godot_firebase
 

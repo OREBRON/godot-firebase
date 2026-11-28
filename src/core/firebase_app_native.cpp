@@ -1,4 +1,5 @@
 #include "firebase_app_native.h"
+#include "android_bridge.h"
 
 #include <string>
 
@@ -35,7 +36,12 @@ godot::Error FirebaseAppNative::initialize_android(JNIEnv *jni_env, jobject acti
 		return godot::ERR_INVALID_DATA;
 	}
 	app = firebase::App::Create(p_options, jni_env, activity);
-	return app ? godot::OK : godot::ERR_CANT_CREATE;
+	if (!app || !AndroidBridge::start(jni_env, activity)) {
+		delete app;
+		app = nullptr;
+		return godot::ERR_CANT_CREATE;
+	}
+	return godot::OK;
 }
 #endif
 
@@ -44,6 +50,9 @@ firebase::App *FirebaseAppNative::get_app() {
 }
 
 void FirebaseAppNative::shutdown() {
+#ifdef __ANDROID__
+	AndroidBridge::shutdown();
+#endif
 	delete app;
 	app = nullptr;
 }
