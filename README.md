@@ -265,6 +265,9 @@ geçersiz/tekrarlı modül adlarını reddeder, seçilmeyen API/mock klasörleri
 oyun JSON/plist dosyalarını dışlar. Eklenti dosyası olmayan türler paketi
 başarısız kılar; eklenti içine konan `LICENSE`, `NOTICE` ve
 `THIRD_PARTY_NOTICES` (uzantısız, `.md` veya `.txt`) dosyaları pakete girer.
+Her ZIP, [üçüncü taraf bildirim dizinini](addons/firebase/THIRD_PARTY_NOTICES.md)
+ve bağlantı verilen lisans metinlerini içerir. Native bağımlılık sürümleri
+değiştiğinde ilgili bildirimleri de güncelle.
 Native platform çıktılarının aynı seçimden
 geldiğini build sahibi sağlamalıdır; stale/mixed build doğrulaması halen yoktur.
 
