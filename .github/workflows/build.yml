@@ -1,86 +1,76 @@
-name: Build addon
+name: Build addon selection
 
 on:
-  push:
-    branches: ['main']
-  pull_request:
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      artifact:
+        required: true
+        type: string
+      modules:
+        required: true
+        type: string
+      development_artifact:
+        type: string
+      development_only:
+        type: boolean
+      android_export_fixture:
+        type: boolean
 
 permissions:
   contents: read
 
-# The runner keeps third_party/ between runs; one build at a time. The group is
-# shared with sdk-capabilities.yml; queue: max keeps every waiting run in line
-# instead of cancelling it when another run joins the group.
-concurrency:
-  group: godot-firebase-build
-  cancel-in-progress: false
-  queue: max
-
 jobs:
   build:
-    # Fork pull requests never run on the persistent self-hosted runner: it keeps
-    # third_party/ and SCons state between runs and has a writable $HOME.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 120
+    if: ${{ !inputs.development_only || github.event_name != 'push' }}
+    # Use a fresh GitHub-hosted VM for every selection, including PRs.
+    runs-on: macos-15
+    timeout-minutes: 150
     defaults:
       run:
         shell: bash
     env:
-      GODOT: godot
+      # The image defaults to Xcode 16.4; Firebase requires Xcode 26.2 or newer.
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      MODULE_SELECTION: ${{ inputs.modules }}
+      PACKAGE_ARTIFACT: ${{ inputs.artifact }}
       NDK_VERSION: 28.1.13356709
-      # Extracted SDK sources stay on the runner between runs (about 1.5 GB);
-      # archives, build products and the workspace are removed after every run.
-      THIRD_PARTY_CACHE: ${{ github.workspace }}/../godot-firebase-third-party
-      # Downloads (~2.1 GB) plus iOS and Android builds need this much free space.
-      MIN_FREE_GB: 10
-      # godot-firebase.zip always holds every module.
-      MODULE_SELECTION: auth,firestore,storage,database,functions,analytics,remote_config,crashlytics
-
     steps:
-      - name: Check self-hosted toolchain
-        run: |
-          set -euo pipefail
-          test "$(uname -s)" = Darwin
-          test "$(uname -m)" = arm64
-          DEVELOPER_DIR="$(xcode-select -p)"
-          if ! test -x "$DEVELOPER_DIR/usr/bin/xcodebuild"; then
-            DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-          fi
-          test -x "$DEVELOPER_DIR/usr/bin/xcodebuild" || {
-            echo '::error::Full Xcode is required on this runner.'
-            exit 1
-          }
-          export DEVELOPER_DIR
-          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
-          xcodebuild -version
-          command -v uvx >/dev/null || {
-            echo '::error::uv is required on this runner (SCons runs through uvx).'
-            exit 1
-          }
-
-      - name: Check free disk space
-        run: |
-          set -euo pipefail
-          df -h "$GITHUB_WORKSPACE"
-          free_gb=$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR == 2 {print int($4 / 1048576)}')
-          if [ "$free_gb" -lt "$MIN_FREE_GB" ]; then
-            echo "::error::Runner has ${free_gb} GB free; this build needs ${MIN_FREE_GB} GB."
-            exit 1
-          fi
-
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          lfs: true
           persist-credentials: false
 
-      - name: Select SDKMAN Java 17
-        run: zsh tools/setup_sdkman_java_ci.zsh
+      - name: Check ARM64 Xcode runner and available disk
+        run: |
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          xcrun --sdk iphonesimulator --show-sdk-path
+          df -h "$GITHUB_WORKSPACE"
+          free_gb=$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR == 2 {print int($4 / 1048576)}')
+          if [ "$free_gb" -lt 10 ]; then
+            echo "::error::Runner has ${free_gb} GB free; this build needs 10 GB."
+            exit 1
+          fi
 
-      - name: Test iOS signing checks
-        run: python3 tests/test_ios_signing.py
+      - name: Install the pinned Godot editor
+        uses: ./.github/actions/setup-godot
+        with:
+          platform: macos
+          arch: arm64
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.11.32'
+          enable-cache: false
+
+      - name: Install Temurin Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17.0.20'
 
       - name: Install Android SDK and pinned NDK
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
@@ -89,75 +79,80 @@ jobs:
 
       - name: Check Android toolchain
         run: |
-          set -euo pipefail
           source tools/versions.env
           test -f "$ANDROID_HOME/platforms/android-$ANDROID_PLATFORM_VERSION/android.jar"
           test -x "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-readelf"
           "$JAVA_HOME/bin/javac" -version
 
       - name: Install locked CocoaPods
+        if: contains(format(',{0},', inputs.modules), ',auth,')
         run: bash tools/setup_cocoapods_ci.sh
 
-      - name: Check Godot version
+      - name: Download and verify pinned dependencies
+        run: tools/bootstrap.sh
+
+      - name: Check Android bridge and Firebase BoM pins
+        if: inputs.artifact == 'godot-firebase'
         run: |
-          set -euo pipefail
-          source tools/versions.env
-          actual="$("$GODOT" --version)"
-          case "$actual" in
-            "$GODOT_VERSION.stable"|"$GODOT_VERSION.stable".*) ;;
-            *)
-              echo "::error::Godot $GODOT_VERSION is required; runner has $actual"
-              exit 1
-              ;;
-          esac
+          python3 tests/test_android_dependency_pins.py
+          bash tests/test_android_aar.sh
 
-      - name: Download pinned dependencies
+      - name: Download this run's Linux and Windows editor libraries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: editor-libraries
+          path: build/editor-libraries
+
+      - name: Build iOS, Android and macOS editor libraries
         run: |
-          set -euo pipefail
-          mkdir -p "$THIRD_PARTY_CACHE"
-          ln -sfn "$THIRD_PARTY_CACHE" third_party
-          tools/bootstrap.sh
-
-      - name: Test GDScript API with mocks
-        run: tools/run_tests.sh
-
-      - name: Test Android Maven pins against the C++ SDK's Firebase BoM
-        run: python3 tests/test_android_dependency_pins.py
-
-      - name: Test Android bridge AAR
-        run: bash tests/test_android_aar.sh
-
-      # Build every mobile target with one module selection. Windows and Linux
-      # editor stubs are tracked through LFS and included by the packager.
-      # Releases are signed and published locally with tools/release.sh, never here.
-      - name: Build and verify release selection
-        run: |
-          set -euo pipefail
+          cp -R build/editor-libraries/. addons/firebase/bin/
           tools/build.sh --platforms ios,android,macos --modules "$MODULE_SELECTION"
           test "$(cat addons/firebase/bin/modules.txt)" = "$MODULE_SELECTION"
-          tools/run_tests.sh
-          package_path="$(tools/package.sh)"
-          test "$(basename "$package_path")" = godot-firebase.zip
-          python3 tests/test_sdk_capability_packages.py --smoke-package build/dist/godot-firebase.zip
 
-      # Runs after success, failure and cancellation so the shared runner disk never fills.
-      - name: Clean workspace and dependency leftovers
-        if: always()
+      - name: Test built full and development selections
+        if: inputs.artifact == 'godot-firebase' || (inputs.development_artifact != '' && github.event_name != 'push')
+        run: tools/run_tests.sh
+
+      - name: Package and smoke test
         run: |
-          set -uo pipefail
-          # Everything untracked in the checkout: build/, addons/firebase/bin/,
-          # .godot/, compiled objects and the third_party link.
-          git -C "$GITHUB_WORKSPACE" clean -ffdxq
-          if [ -d "$THIRD_PARTY_CACHE" ]; then
-            rm -f "$THIRD_PARTY_CACHE"/*.zip "$THIRD_PARTY_CACHE"/*.part
-            for dir in "$THIRD_PARTY_CACHE/firebase_cpp_sdk" "$THIRD_PARTY_CACHE/Firebase"; do
-              [ -f "$dir/.complete" ] || rm -rf "$dir"
-            done
-            # godot-cpp keeps its sources; generated bindings and libraries go.
-            [ -d "$THIRD_PARTY_CACHE/godot-cpp/.git" ] && git -C "$THIRD_PARTY_CACHE/godot-cpp" clean -ffdxq
-            du -sh "$THIRD_PARTY_CACHE"
-          fi
-          for project in 'Godot Firebase' 'Firebase package smoke'; do
-            rm -rf "$HOME/Library/Application Support/Godot/app_userdata/$project"
-          done
-          df -h "$GITHUB_WORKSPACE"
+          package_path="$(tools/package.sh)"
+          test "$(basename "$package_path")" = "$PACKAGE_ARTIFACT.zip"
+          python3 tests/test_sdk_capability_packages.py --smoke-package "$package_path"
+
+      - name: Upload package
+        if: ${{ !inputs.development_only }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: build/dist/${{ inputs.artifact }}.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+
+      - name: Optional full-eight Android Gradle fixture
+        if: inputs.android_export_fixture
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.1.0'
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.1.0/aapt2"
+          mkdir -p build/toolchains
+          curl -fL --retry 3 -o build/toolchains/gradle-8.11.1-bin.zip https://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+          printf '%s\n' 'f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  build/toolchains/gradle-8.11.1-bin.zip' | shasum -a 256 -c -
+          unzip -q build/toolchains/gradle-8.11.1-bin.zip -d build/toolchains
+          python3 tools/test_android_export.py --gradle "$PWD/build/toolchains/gradle-8.11.1/bin/gradle" --output "$PWD/build/android-export-ci"
+
+      - name: Upload development ZIP, symbols and optional fixture
+        if: inputs.development_artifact != '' && github.event_name != 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-capabilities-development-${{ inputs.development_artifact }}
+          path: |
+            build/dist/${{ inputs.artifact }}.zip
+            build/symbols/
+            build/android-export-ci/evidence.json
+            build/android-export-ci/*-gradle.log
+            build/android-export-ci/*-prepare.log
+            build/android-export-ci/*/build/outputs/apk/**/*.apk
+            build/android-export-ci/*/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 7

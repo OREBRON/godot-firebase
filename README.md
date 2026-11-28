@@ -271,9 +271,10 @@ değiştiğinde ilgili bildirimleri de güncelle.
 Native platform çıktılarının aynı seçimden
 geldiğini build sahibi sağlamalıdır; stale/mixed build doğrulaması halen yoktur.
 
-Release workflow'u (`build.yml`) sekiz ürünün tümünü tek monolit olarak iOS,
-Android ve macOS için derler. Windows ve Linux editör kütüphaneleri LFS'den
-gelir. Release'in `godot-firebase.zip` dosyası her zaman bütün modülleri
+Paket workflow'u (`packages.yml`) sekiz ürünün tümünü `build.yml` üzerinden
+iOS, Android ve macOS için tek monolit olarak derler. Windows ve Linux editör
+kütüphaneleri aynı workflow çalışmasında kaynaktan üretilir. Yerel release'in
+`godot-firebase.zip` dosyası her zaman bütün modülleri
 içerir. `v4.7.2` release'indeki `godot-firebase.zip` bu kuraldan önce
 yayımlandı ve altı ürün içerir; Storage ve Database o pakette yoktur. ZIP'leri
 üst üste kurma; seçilen ürünleri birlikte kullanmak için tek ZIP'i aç. Bu,
@@ -796,17 +797,6 @@ testleri. Sonra kaynak yeniden derlenir ve aynı kontroller yeni kütüphaneyle
 tekrarlanır. Build öncesi test, bozuk hazır binary'nin CI'da gizlenmesini
 önler. Push/main, PR ve manual tetiklenir; mobil SDK indirmez.
 
-#### Mobil build (self-hosted runner)
-
-`.github/workflows/build.yml` `[self-hosted, macOS, ARM64]` runner'da çalışır
-(Xcode, `godot` 4.7.2, `uv`, Android SDK/NDK ve JDK 17 gerekir). SDK indirmeleri runner'da
-`../godot-firebase-third-party` altında kalıcı tutulur; ilk çalışma ~2.2 GB
-indirir. Her çalışma sekiz ürünün tümünü tek seçimle iOS, Android ve macOS
-için derler, mock testlerini ve paket smoke testini koşar. CI iOS paketini
-imzalamaz ve release yayımlamaz; runner'da imza sertifikası gerekmez. Paket oyunun
-kök dizinine açılır. Cihazda Firebase runtime ve Crashlytics symbolication
-kanıtı ayrı kabul işlerinde bekliyor.
-
 #### Release (yerel Mac)
 
 Release, imza anahtarı Keychain'inde olan Mac'te `tools/release.sh` ile yayımlanır:
@@ -825,62 +815,53 @@ ve `IOS_SIGNING_TEAM_ID` ortam değişkenleri gerekir; `IOS_SIGNING_KEYCHAIN` is
 Eksik kimlik/anahtar, yanlış ekip, imzasız/ad-hoc, zaman damgasız veya bozuk paket
 betiği durdurur. Yeni `.p8` gerekmez.
 
-`.github/workflows/sdk-capabilities.yml` yalnız PR/manual geliştirme doğrulamasıdır.
-Analytics, Remote Config ve Crashlytics tekil seçimlerini, telemetry
-birleşimini, sekiz ürünün full seçimini (`full-eight`), Auth+Firestore ve Auth+Database
-seçimlerini iOS/Android/macOS için derler; mock/paket testleri ve sembol doğrulaması
-koşar. `tools/versions.env` içindeki Android platformu ve NDK kurulu olmalı; JDK, CocoaPods, Xcode ve Godot gerekir.
-ZIP/semboller kısa ömürlü, imzasız workflow artifact'larıdır; dokuz-paket release yayımlamaz.
-Bu workflow yerelde çalıştırılmış GitHub CI sonucu veya cihaz kabulü değildir.
-Manual çalışmada `android_export_fixture=true`, yalnız full-eight job'ında
-beş sentetik uygulama seçiminin debug/R8 APK fixture'ını çalıştırır: telemetry,
-Auth+telemetry+Play Games, Auth-only, Remote Config-only ve Analytics-only.
-Fixture aynı generic AAR ile toplam 10 APK üretir; Godot engine/native `.so`
-içermez ve cihazda çalıştırmaz. Kurulu Android platform 36
-ve build-tools 36.1.0 ister; Gradle 8.11.1 SHA-256 kontrolüyle çalışma dizinine
-indirilir. Global SDK/JDK kurulmaz, Firebase'e rapor/sembol yüklenmez.
+#### Modül ve geliştirme paketleri
 
-#### Modül paketleri (Linux + macOS self-hosted)
+`.github/workflows/packages.yml` main push, PR ve main üzerinden manuel
+çalıştırmada GitHub-hosted runner'lar kullanır. Her çalışmada Linux ve Windows
+editör kütüphaneleri Ubuntu 24.04 üzerinde bir kez derlenir. Mock, Auth
+lifecycle, native girdi korumaları, paket filtreleme ve imzalama testleri bu
+job'da çalışır. Fork PR'larında bu testler ile `desktop.yml` kontrolleri çalışır.
+`desktop.yml` commit'li LFS kütüphanelerini de test eder.
 
-`.github/workflows/packages.yml` push/main, PR ve manual tetiklenir; yalnız
-workflow artifact'ı üretir, release yayımlamaz. Dokuz seçim derlenir:
-sekiz ürünün tümünü içeren `godot-firebase.zip` ve her ürün için tek
-`godot-firebase-<ürün>.zip` (`auth`, `firestore`, `storage`, `database`,
-`functions`, `analytics`, `remote-config`, `crashlytics`). Artifact
-doğrudan paket ZIP'idir; oyunda **ya tek ürün ZIP'ini ya full ZIP'i** oyun
-köküne aç. Her ZIP ayrı bir native seçimdir; iki ZIP'i üst üste açma.
+Main push ve aynı repo PR'larında dokuz paket seçimi derlenir. Bunlar sekiz
+ürünün tümünü içeren `godot-firebase.zip` ve her ürün için
+`godot-firebase-<ürün>.zip` dosyasıdır (`auth`, `firestore`, `storage`,
+`database`, `functions`, `analytics`, `remote-config`, `crashlytics`).
+Artifact doğrudan paket ZIP'idir ve 30 gün tutulur. Oyunda **ya tek ürün ZIP'ini
+ya full ZIP'i** oyun köküne aç. İki ZIP'i üst üste açma.
 
-| Job | Runner | Yaptığı iş |
-| --- | --- | --- |
-| `editor` | `[self-hosted, Linux, X64]` | Linux ve Windows editör kütüphanelerini bir kez derler; mock, Auth lifecycle ve paketleyici testleri |
-| `package` | `[self-hosted, macOS, ARM64]` | Her seçim için iOS, Android ve macOS editör kütüphanelerini tek build'de derler; `tools/package.sh`, paket smoke testi ve yükleme |
+Aynı repo PR'larında ve main üzerinden manuel çalıştırmada üç ek seçim
+(telemetry, Auth+Firestore ve Auth+Database) derlenir. Bu üç seçimin, Analytics,
+Remote Config ve Crashlytics tekillerinin ve full seçimin ZIP'i ve mevcut
+Crashlytics sembolleri ayrıca `sdk-capabilities-development-*` artifact'larında
+7 gün tutulur. Ortak seçimlerin iki artifact'ı aynı build'den çıkar.
 
-Bir paketin iOS ve Android çıktıları aynı runner'da aynı build'den gelir;
-paket farklı build'lerin mobil kütüphanelerini karıştırmaz. Linux ve Windows
-editör kütüphaneleri Firebase içermez, bütün seçimlerde aynıdır. Workflow LFS
-indirmez, paketteki her native dosya aynı çalışmada derlenir; commit'li LFS
-kütüphanelerini `desktop.yml` test eder. Herhangi bir test, build veya smoke
-adımı başarısız olursa workflow başarısız olur ve paket yüklenmez. Editör
-kütüphanesi ara artifact'ı 1 gün, paketler 30 gün tutulur. Crashlytics
-sembolleri artifact'a eklenmez.
+Her seçim, GitHub-hosted ARM64 `macos-15` üzerinde ortak `build.yml`
+workflow'uyla iOS, Android ve macOS için tek seferde derlenir. Paket yalnız
+kendi seçiminin mobil çıktısını ve aynı çalışmanın Linux/Windows editör
+kütüphanelerini kullanır. Full seçim AAR ve Maven pin testlerini, full ve
+geliştirme seçimleri build sonrası Godot testlerini çalıştırır. Her ZIP'e
+paket smoke testi uygulanır. Bu CI artifact'ları imzasızdır. Yayın ve imza
+için yerel Mac'te `tools/release.sh` kullanılır.
 
-Linux runner'da `godot` 4.7.2, `python3`, `clang` ve `lld` (`lld-link`) gerekir.
-macOS runner'da Xcode, `godot` 4.7.2, SDKMAN (JDK `.sdkmanrc` ile zsh'te seçilir,
-varsayılan JDK değişmez), `uv`, `python3`, `curl`, `shasum`, `zip` ve `unzip`
-gerekir; `tools/versions.env` içindeki Android SDK platformu ve NDK
-`android-actions/setup-android` ile kurulur, CocoaPods yalnız Auth seçimlerinde
-kilitli sürümle kurulur.
-Runner'a ayrıca Node.js kurmak gerekmez; action'lar runner'ın kendi Node.js'iyle çalışır. SDK indirmeleri macOS runner'da
-`../godot-firebase-third-party` altında kalıcı tutulur; godot-cpp nesneleri
-SCons imzalarıyla seçimler arasında yeniden kullanılır. Fork PR'ları
-self-hosted runner'larda çalışmaz.
+Main üzerinden manuel çalıştırmada `android_export_fixture=true` yalnız
+full job'ında beş sentetik uygulama için debug/R8 APK üretir. Fixture aynı
+generic AAR ile toplam 10 APK oluşturur ve Android platform 36, build-tools
+36.1.0 ve SHA-256 ile doğrulanan Gradle 8.11.1'i kullanır. APK, log ve mapping
+dosyaları full-eight geliştirme artifact'ına girer. Fixture Godot native
+kütüphaneleri ve cihaz çalıştırması içermez.
+
+CI job'ları kendi geçici VM'lerinde çalışır ve build cache'i farklı workflow
+çalışmaları arasında taşımaz. Repo ayarları ve varsa organizasyon runner
+grupları bu repoya kalıcı self-hosted runner erişimi vermemelidir. Ayrı bir
+branch'teki workflow değişikliği, erişimi olan bir runner'ı seçebilir.
 
 Firebase C++/iOS, godot-cpp, SCons ve Android NDK/SDK platformu sürümleri
-`tools/versions.env` içindedir. Workflow `env:`/`with:` değerleri ve
-`.gdextension` dosyaları bu dosyayı okuyamadığı için sürümü tekrarlar;
-`tests/test_toolchain_pins.py` bunların `tools/versions.env` ile aynı kaldığını denetler.
-Workflow'lar kurulum adımlarını ortak bir action yerine kopyalar; `tests/test_workflow_copies.py`
-aynı adlı adımların aynı betiği koştuğunu ve her self-hosted macOS job'ının Xcode'u aynı satırlarla seçtiğini denetler.
+`tools/versions.env` içindedir. Ortak Godot kurulumu editör arşivinin SHA-512
+değerini aynı dosyadan okur. `tests/test_toolchain_pins.py` tekrarlanan
+Android ve GDExtension pinlerini, `tests/test_workflow_isolation.py` runner
+ve build seçimi sözleşmesini denetler.
 GoogleSignIn kaynakları `tools/google_signin_ios/Podfile` ve lock dosyasında (kütüphaneye
 bağlanan GoogleSignIn/AppAuth/GTMAppAuth/AppCheckCore git commit'ine pinli),
 Android bridge bağımlılıkları `android/build.gradle` ve lock dosyasında,
