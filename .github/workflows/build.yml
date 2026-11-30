@@ -22,14 +22,12 @@ permissions:
 jobs:
   build:
     if: ${{ !inputs.development_only || github.event_name != 'push' }}
-    # Use a fresh GitHub-hosted VM for every selection, including PRs.
-    runs-on: macos-15
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 150
     defaults:
       run:
         shell: bash
     env:
-      # The image defaults to Xcode 16.4; Firebase requires Xcode 26.2 or newer.
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       MODULE_SELECTION: ${{ inputs.modules }}
       PACKAGE_ARTIFACT: ${{ inputs.artifact }}

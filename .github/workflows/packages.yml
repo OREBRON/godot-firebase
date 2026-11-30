@@ -22,10 +22,10 @@ jobs:
   editor:
     name: Linux/Windows editor libraries and tests
     if: >-
-      github.event_name == 'pull_request' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 30
     env:
       CC: clang
@@ -40,10 +40,12 @@ jobs:
         with:
           platform: linux
           arch: x86_64
-      - name: Install the Windows cross-linker
+      - name: Ensure the Windows cross-linker is available
         run: |
-          sudo apt-get update
-          sudo apt-get install -y lld
+          if ! command -v lld-link >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y lld
+          fi
       - name: Build Linux and Windows editor libraries
         run: |
           python3 tools/build_desktop_stub.py --platform linux --arch x86_64
@@ -56,7 +58,6 @@ jobs:
           python3 tests/test_sdk_capability_packages.py
           python3 tests/test_ios_signing.py
       - name: Upload editor libraries for packaging
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: editor-libraries
