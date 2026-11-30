@@ -12,24 +12,25 @@ permissions:
 jobs:
   desktop:
     name: ${{ matrix.platform }} ${{ matrix.arch }}
-    runs-on: ${{ matrix.runner }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, "${{ matrix.platform }}", "${{ matrix.runner_arch }}"]
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
-            platform: linux
+          - platform: linux
             arch: x86_64
-          - runner: windows-2025
-            platform: windows
+            runner_arch: X64
+          - platform: windows
             arch: x86_64
-          - runner: macos-15
-            platform: macos
+            runner_arch: X64
+          - platform: macos
             arch: arm64
-          - runner: macos-15-intel
-            platform: macos
+            runner_arch: ARM64
+          - platform: macos
             arch: x86_64
+            runner_arch: X64
     defaults:
       run:
         shell: bash
@@ -64,12 +65,15 @@ jobs:
       - name: Test Crashlytics symbol upload scope with local fixtures
         if: matrix.platform == 'linux'
         run: python tests/test_crashlytics_symbol_upload.py
+      - name: Install Temurin Java 17
+        if: matrix.platform == 'linux'
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17.0.20'
       - name: Test Android Java bridges with a host JVM
         if: matrix.platform == 'linux'
-        run: |
-          export JAVA_HOME="${JAVA_HOME_17_X64:?JDK 17 is required on the Linux runner}"
-          export PATH="$JAVA_HOME/bin:$PATH"
-          python tests/test_android_java_bridges.py
+        run: python tests/test_android_java_bridges.py
       - name: Test Linux stub architecture check
         run: python tests/test_desktop_stub_build.py
       - name: Verify desktop source can be rebuilt
@@ -79,7 +83,8 @@ jobs:
 
   native-runtime:
     name: Linux native runtime fixture
-    runs-on: ubuntu-24.04
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 30
     defaults:
       run:

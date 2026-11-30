@@ -788,14 +788,14 @@ davranışı bu kapsamın dışındadır.
 
 ### CI
 
-`.github/workflows/desktop.yml`, GitHub-hosted Linux x86_64, Windows x86_64,
+`.github/workflows/desktop.yml`, self-hosted Linux x86_64, Windows x86_64,
 macOS arm64 ve Intel macOS runner'larında çalışır. Her job `tools/versions.env`
 içindeki aynı Godot 4.7.2 editörünü resmi release'den indirir ve aynı dosyada
 sabitlenen SHA-512 ile doğrular. İlk kontroller doğrudan checkout'ta LFS ile gelen
 kütüphanelere uygulanır: editör importu, Firebase mock başlangıcı ve stok
 testleri. Sonra kaynak yeniden derlenir ve aynı kontroller yeni kütüphaneyle
 tekrarlanır. Build öncesi test, bozuk hazır binary'nin CI'da gizlenmesini
-önler. Push/main, PR ve manual tetiklenir; mobil SDK indirmez.
+önler. Main push, aynı repo PR’ları ve manuel çalıştırmalarda tetiklenir; mobil SDK indirmez.
 
 #### Release (yerel Mac)
 
@@ -817,11 +817,11 @@ betiği durdurur. Yeni `.p8` gerekmez.
 
 #### Modül ve geliştirme paketleri
 
-`.github/workflows/packages.yml` main push, PR ve main üzerinden manuel
-çalıştırmada GitHub-hosted runner'lar kullanır. Her çalışmada Linux ve Windows
-editör kütüphaneleri Ubuntu 24.04 üzerinde bir kez derlenir. Mock, Auth
+`.github/workflows/packages.yml` main push, aynı repo PR’ları ve main üzerinden manuel
+çalıştırmada self-hosted runner kullanır. Her çalışmada Linux ve Windows
+editör kütüphaneleri Linux x86_64 runner üzerinde Clang ve `lld-link` ile bir kez derlenir. Mock, Auth
 lifecycle, native girdi korumaları, paket filtreleme ve imzalama testleri bu
-job'da çalışır. Fork PR'larında bu testler ile `desktop.yml` kontrolleri çalışır.
+job'da çalışır. Fork PR’larında hem paket hem de masaüstü işleri atlanır.
 `desktop.yml` commit'li LFS kütüphanelerini de test eder.
 
 Main push ve aynı repo PR'larında dokuz paket seçimi derlenir. Bunlar sekiz
@@ -837,7 +837,7 @@ Remote Config ve Crashlytics tekillerinin ve full seçimin ZIP'i ve mevcut
 Crashlytics sembolleri ayrıca `sdk-capabilities-development-*` artifact'larında
 7 gün tutulur. Ortak seçimlerin iki artifact'ı aynı build'den çıkar.
 
-Her seçim, GitHub-hosted ARM64 `macos-15` üzerinde ortak `build.yml`
+Her seçim, Xcode 26.3 kurulu self-hosted macOS ARM64 runner üzerinde ortak `build.yml`
 workflow'uyla iOS, Android ve macOS için tek seferde derlenir. Paket yalnız
 kendi seçiminin mobil çıktısını ve aynı çalışmanın Linux/Windows editör
 kütüphanelerini kullanır. Full seçim AAR ve Maven pin testlerini, full ve
@@ -852,10 +852,11 @@ generic AAR ile toplam 10 APK oluşturur ve Android platform 36, build-tools
 dosyaları full-eight geliştirme artifact'ına girer. Fixture Godot native
 kütüphaneleri ve cihaz çalıştırması içermez.
 
-CI job'ları kendi geçici VM'lerinde çalışır ve build cache'i farklı workflow
-çalışmaları arasında taşımaz. Repo ayarları ve varsa organizasyon runner
-grupları bu repoya kalıcı self-hosted runner erişimi vermemelidir. Ayrı bir
-branch'teki workflow değişikliği, erişimi olan bir runner'ı seçebilir.
+Runner seçiminde GitHub’ın standart `self-hosted`, işletim sistemi ve mimari
+etiketleri birlikte kullanılır. Eşleşen bir runner çevrimiçi olana kadar iş
+kuyrukta bekler. Fork PR koşulları workflow dosyasında tanımlıdır. Workflow
+değişikliklerinin de çalıştırılabildiği runner’ları release imza anahtarlarından
+ayrı tutun.
 
 Firebase C++/iOS, godot-cpp, SCons ve Android NDK/SDK platformu sürümleri
 `tools/versions.env` içindedir. Ortak Godot kurulumu editör arşivinin SHA-512

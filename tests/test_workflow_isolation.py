@@ -11,8 +11,13 @@ CONFIG = "\n".join(path.read_text() for path in CONFIG_PATHS)
 
 
 class WorkflowIsolationTest(unittest.TestCase):
-	def test_no_persistent_ci_runner_or_shared_build_cache(self):
-		self.assertNotRegex(CONFIG, r"(?m)^[^#\n]*\bself-hosted\b")
+	def test_jobs_require_self_hosted_runners(self):
+		for path in sorted(WORKFLOWS.glob("*.y*ml")):
+			for selector in re.findall(r"^\s*runs-on:(.*)$", path.read_text(), re.M):
+				with self.subTest(workflow=path.name, selector=selector):
+					self.assertRegex(selector.strip(), r"^\[self-hosted(?:,|\])")
+
+	def test_no_shared_build_cache_or_privileged_pr_trigger(self):
 		self.assertNotRegex(CONFIG, r"(?m)^\s*(?:uses: actions/cache@|THIRD_PARTY_CACHE:)")
 		self.assertNotIn(".sconsign.dblite", CONFIG)
 		self.assertNotIn("pull_request_target:", CONFIG)
