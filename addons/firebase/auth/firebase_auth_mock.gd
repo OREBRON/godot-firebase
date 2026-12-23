@@ -1,12 +1,14 @@
 class_name FirebaseAuthMock
 extends FirebaseMockModule
 ## In-memory auth accounts live for this backend instance only. The first email
-## sign-in creates its account; the same custom token string returns the same account.
+## sign-in creates its account with that password, later ones must repeat it; the
+## same custom token string returns the same account.
 
 signal auth_state_changed(user: Dictionary)
 
 # firebase::auth::AuthError values (pinned C++ SDK).
 const CREDENTIAL_ALREADY_IN_USE := 10
+const WRONG_PASSWORD := 12
 const PROVIDER_ALREADY_LINKED := 15
 const NO_SUCH_PROVIDER := 16
 const USER_MISMATCH := 22
@@ -30,6 +32,8 @@ const UNSUPPORTED_PROVIDERS := {"android": ["apple", "game_center"], "ios": ["pl
 var _user: Dictionary = {}
 var _accounts: Dictionary = {}
 var _provider_accounts: Dictionary = {}
+# Email account passwords by _provider_accounts key; never part of a user or message.
+var _passwords: Dictionary = {}
 var _selected_accounts: Dictionary = {}
 var _pending: Dictionary = {}
 var _delayed: Array[Dictionary] = []
@@ -79,11 +83,11 @@ func _start_email(email: String, password: String, mode: String) -> int:
 	var reason := FirebaseAuth.validate_email(email, password)
 	if not reason.is_empty():
 		return _fail(FirebaseResult.ERR_INVALID_ARGUMENT, reason)
-	return _start("password", mode, email)
+	return _start("password", mode, email, password)
 
 
 # An empty `account` lets the platform UI pick the account set_provider_account() selected.
-func _start(provider: String, mode: String, account := "") -> int:
+func _start(provider: String, mode: String, account := "", password := "") -> int:
 	var id := _take_id()
 	if _closed:
 		_finish_error(id, FirebaseResult.ERR_UNAVAILABLE, "auth backend is shut down")
@@ -101,7 +105,7 @@ func _start(provider: String, mode: String, account := "") -> int:
 		var canonical := "play_games" if provider == "play_games_platform" else provider
 		if account.is_empty():
 			account = _selected_accounts.get(canonical, "default")
-		_pending = {"id": id, "provider": canonical, "mode": mode, "uid": _user.get("uid", ""), "generation": _generation, "account": account}
+		_pending = {"id": id, "provider": canonical, "mode": mode, "uid": _user.get("uid", ""), "generation": _generation, "account": account, "password": password}
 		var operation := _pending.duplicate()
 		if _delay_next:
 			_delay_next = false
@@ -147,6 +151,10 @@ func _complete_sign_in(operation: Dictionary) -> void:
 		return
 	var key: String = operation.provider + ":" + operation.account
 	var existing_uid: String = _provider_accounts.get(key, "")
+	# The server checks the credential before whose account it names.
+	if _passwords.get(key, operation.password) != operation.password:
+		_finish_error(operation.id, WRONG_PASSWORD, "wrong password")
+		return
 	if operation.mode == REAUTHENTICATE:
 		if existing_uid == operation.uid:
 			_finish(operation.id)
@@ -171,6 +179,8 @@ func _complete_sign_in(operation: Dictionary) -> void:
 	_accounts[_user.uid] = _user.duplicate()
 	if operation.provider != "anonymous":
 		_provider_accounts[key] = _user.uid
+	if operation.provider == "password":
+		_passwords[key] = operation.password
 	_finish(operation.id, current_user())
 	# The SDK auth state listeners fire only for another uid: a link or the same
 	# account signing in again is no state change.
@@ -199,6 +209,7 @@ func delete_user() -> int:
 		for key in _provider_accounts.keys():
 			if _provider_accounts[key] == _user.uid:
 				_provider_accounts.erase(key)
+				_passwords.erase(key)
 		_accounts.erase(_user.uid)
 		sign_out()
 		_finish(id)
@@ -245,6 +256,7 @@ func unlink_provider(provider_id: String) -> int:
 		for key: String in _provider_accounts.keys():
 			if _provider_accounts[key] == _user.uid and PROVIDER_IDS.get(key.get_slice(":", 0)) == provider_id:
 				_provider_accounts.erase(key)
+				_passwords.erase(key)
 		_finish(id)
 	return id
 

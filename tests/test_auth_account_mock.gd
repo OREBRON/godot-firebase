@@ -89,3 +89,61 @@ func _run() -> void:
 	for task: FirebaseTask in [auth.reauthenticate_with_google(), auth.reauthenticate_with_email("player@example.com", "secret"), auth.unlink_provider("password"), auth.update_profile({}), auth.reload_user()]:
 		result = await task.wait()
 		check(not result.ok and result.error_code == FirebaseResult.ERR_NO_USER, "signed-out account operation fails with ERR_NO_USER")
+
+	await _email_password_checks()
+
+
+func _email_password_checks() -> void:
+	var firebase := mock_firebase()
+	var auth: FirebaseAuth = firebase.auth
+	var backend: FirebaseAuthMock = firebase.backends.auth
+	await auth.state_changed
+	var result := await auth.sign_in_with_email("other@example.com", "other-secret").wait()
+	var other_uid: String = result.value.uid
+	auth.sign_out()
+	result = await auth.sign_in_with_email("player@example.com", "secret").wait()
+	var uid: String = result.value.uid
+	check(not str(auth.current_user()).contains("secret"), "the user does not expose the password")
+	await process_frame
+	states.clear()
+	auth.state_changed.connect(func(user: Dictionary): states.append(user))
+
+	for email: String in ["player@example.com", "other@example.com"]:
+		for task: Callable in [auth.sign_in_with_email, auth.reauthenticate_with_email]:
+			result = await task.call(email, "mistyped").wait()
+			check(not result.ok and result.error_code == FirebaseAuthMock.WRONG_PASSWORD and not result.error_message.contains("mistyped"), "%s rejects a wrong password for %s" % [task.get_method(), email])
+			await process_frame
+			check(auth.current_user().uid == uid and states.is_empty(), "%s with a wrong password keeps the session" % task.get_method())
+	result = await auth.reauthenticate_with_email("other@example.com", "other-secret").wait()
+	check(not result.ok and result.error_code == FirebaseAuthMock.USER_MISMATCH, "another account's correct password is a user mismatch")
+	result = await auth.reauthenticate_with_email("player@example.com", "secret").wait()
+	check(result.ok, "the correct password still reauthenticates")
+	backend.delay_next_sign_in()
+	var delayed := auth.sign_in_with_email("player@example.com", "mistyped")
+	result = await auth.sign_in_with_email("player@example.com", "mistyped").wait()
+	check(not result.ok and result.error_code == FirebaseResult.ERR_BUSY, "a running operation is reported before the password")
+	backend.complete_pending_sign_in()
+	result = await delayed.wait()
+	check(not result.ok and result.error_code == FirebaseAuthMock.WRONG_PASSWORD, "a delayed sign-in checks the password")
+
+	auth.sign_out()
+	result = await auth.sign_in_with_email("player@example.com", "mistyped").wait()
+	check(not result.ok and result.error_code == FirebaseAuthMock.WRONG_PASSWORD and not auth.is_signed_in(), "a wrong password does not sign in")
+	result = await auth.sign_in_with_email("player@example.com", "secret").wait()
+	check(result.ok and result.value.uid == uid, "the correct password still signs in")
+
+	result = await auth.delete_account().wait()
+	check(result.ok, "email account is deleted")
+	result = await auth.sign_in_with_email("player@example.com", "new-secret").wait()
+	check(result.ok and result.value.uid != uid, "a deleted email is created again with a new password")
+	uid = result.value.uid
+	result = await auth.unlink_provider("password").wait()
+	check(result.ok, "password provider is unlinked")
+	auth.sign_out()
+	result = await auth.sign_in_with_email("player@example.com", "newest-secret").wait()
+	check(result.ok and result.value.uid != uid, "an unlinked email is created again with a new password")
+	auth.sign_out()
+	result = await auth.sign_in_with_email("player@example.com", "new-secret").wait()
+	check(not result.ok and result.error_code == FirebaseAuthMock.WRONG_PASSWORD, "the forgotten password no longer signs in")
+	result = await auth.sign_in_with_email("other@example.com", "other-secret").wait()
+	check(result.ok and result.value.uid == other_uid, "another email account keeps its password")

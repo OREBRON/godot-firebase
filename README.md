@@ -601,8 +601,12 @@ var reward: FirebaseResult = await Firebase.functions.call_function("claimDailyR
   yapar (hesap açma API'si yoktur). `unlink_provider("google.com")`,
   `update_profile({"display_name": "Ada"})` (verilmeyen anahtar korunur, `""`
   temizler) ve `reload_user()` değer döndürmez ve `state_changed` vermez; sonucu
-  `current_user()` ile oku. Mock ilk e-posta girişinde hesabı açar; aynı custom
-  token aynı mock hesabı döndürür.
+  `current_user()` ile oku. Mock ilk e-posta girişinde hesabı o parolayla açar; sonraki
+  giriş veya yeniden doğrulamada farklı parola `FirebaseAuthMock.WRONG_PASSWORD` (12)
+  ile başarısız olur ve oturumu değiştirmez. E-posta numaralandırma koruması açık
+  projelerde (15 Eylül 2023'ten beri açılanlarda varsayılan) sunucu yanlış parolayı
+  bilinmeyen e-postadan ayırmaz; cihazda farklı bir kod gelebilir. Aynı custom token
+  aynı mock hesabı döndürür.
 - Auth açılışta `state_changed` sinyalini bir kez verir (oturum yoksa `{}`); sonra
   yalnız başka uid'li kullanıcı girince ve çıkışta verir. `link_with_*` uid'yi korur ve
   sinyal vermez: bağlanan kullanıcıyı görevin değerinden (`result.value.is_anonymous`
