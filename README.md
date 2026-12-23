@@ -161,7 +161,7 @@ tools/package.sh
 
 Depodaki `.sdkmanrc` Temurin JDK 17'yi sabitler. SDKMAN kurulu bir kabukta
 `sdk env install` komutu sürümü kurup seçer; `JAVA_HOME` ve `PATH` buna göre
-ayarlanır. CI da aynı sürümü SDKMAN üzerinden seçer.
+ayarlanır. CI aynı sürümü `actions/setup-java` ile kurar.
 Reusable AAR derlemesi depodaki SHA-256 doğrulamalı Gradle 9.3.1 wrapper'ını
 kullanır. Oyun export'u Godot 4.7.2'nin kurulu Android Gradle template'ini kullanır.
 En az bir Firebase modülü seçiliyken export helper'ı standart `config.gradle`
@@ -274,10 +274,12 @@ değiştiğinde ilgili bildirimleri de güncelle.
 Native platform çıktılarının aynı seçimden
 geldiğini build sahibi sağlamalıdır; stale/mixed build doğrulaması halen yoktur.
 
-Paket workflow'u (`packages.yml`) sekiz ürünün tümünü `build.yml` üzerinden
-iOS, Android ve macOS için tek monolit olarak derler. Windows ve Linux editör
-kütüphaneleri aynı workflow çalışmasında kaynaktan üretilir. Yerel release'in
-`godot-firebase.zip` dosyası her zaman bütün modülleri
+Paket workflow'u (`packages.yml`) full seçimi ve sekiz tekil ürünü, her biri ayrı
+bir monolit olacak şekilde `build.yml` üzerinden iOS, Android ve macOS için derler.
+PR ve manuel çalıştırmalardaki ek geliştirme seçimleri
+[Modül ve geliştirme paketleri](#modül-ve-geliştirme-paketleri) bölümündedir.
+Windows ve Linux editör kütüphaneleri aynı workflow çalışmasında kaynaktan
+üretilir. Yerel release'in `godot-firebase.zip` dosyası her zaman bütün modülleri
 içerir. `v4.7.2` release'indeki `godot-firebase.zip` bu kuraldan önce
 yayımlandı ve altı ürün içerir; Storage ve Database o pakette yoktur. ZIP'leri
 üst üste kurma; seçilen ürünleri birlikte kullanmak için tek ZIP'i aç. Bu,
@@ -806,8 +808,10 @@ tekrarlanır. Build öncesi test, bozuk hazır binary'nin CI'da gizlenmesini
 
 #### Release (yerel Mac)
 
-Release, imza anahtarı Keychain'inde olan Mac'te `tools/release.sh` ile yayımlanır:
-tag'i oluşturup push et, tag'e checkout yap ve `tools/release.sh v4.7.2` çalıştır.
+Release, imza anahtarı Keychain'inde olan Mac'te `tools/release.sh` ile yayımlanır.
+Tag, `addons/firebase/plugin.cfg` içindeki sürümün başına `v` eklenmiş hâli olmalıdır
+(ör. `1.0.0` için `v1.0.0`); betik başka tag'i reddeder. Tag'i oluşturup push et,
+tag'e checkout yap ve `tools/release.sh <tag>` çalıştır.
 Betik hiçbir şeyi derlemeden önce tag eşleşmesini, `gh` oturumunu ve release'in
 henüz olmadığını, origin'deki tag'in HEAD'i gösterdiğini, aşağıdaki araçları ve
 temiz çalışma kopyasını (kendisinin yeniden derlediği iki macOS editör stub'ı hariç)
