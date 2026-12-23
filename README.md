@@ -420,8 +420,9 @@ Firebase.firestore.remove_listener(id)
 # 2. sayfa 1. sayfayı yeniden okumaz: son dokümanın order_by değerlerinden sonra başlar.
 var by_score := [["score", "desc"], ["__name__", "desc"]]
 var scores: Array = (await Firebase.firestore.query("scores", [], by_score, 10).wait()).value
-var last: Dictionary = scores[-1]
-scores = (await Firebase.firestore.query("scores", [], by_score, 10, "default", {start_after = [last.data.score, last.id]}).wait()).value
+if not scores.is_empty():
+	var last: Dictionary = scores[-1]
+	scores = (await Firebase.firestore.query("scores", [], by_score, 10, "default", {start_after = [last.data.score, last.id]}).wait()).value
 var players: int = (await Firebase.firestore.count("scores", [["score", ">=", 100]]).wait()).value
 await Firebase.firestore.update_doc(path, {"badges": FirebaseValue.array_union(["gold"])}).wait()
 var chat: int = Firebase.firestore.listen_query("rooms/r1/chat", func(r: FirebaseResult): print(r.value.documents if r.ok else r.error_message), [], [["at", "desc"]], 50)
@@ -444,9 +445,10 @@ var key: String = (await Firebase.database.push_value("rooms/r1/chat", {"text": 
 var room: int = Firebase.database.listen_value("rooms/r1", func(r: FirebaseResult): print(r.value.value if r.ok else r.error_message))
 Firebase.database.remove_listener(room)
 # Sohbete yalnız değişen mesajlar gelir: {event = "added" | "changed" | "moved" | "removed", key, value, previous_key}
-var chat: int = Firebase.database.listen_children("rooms/r1/chat", func(r: FirebaseResult): print(r.value if r.ok else r.error_message))
+var chat_events: int = Firebase.database.listen_children("rooms/r1/chat", func(r: FirebaseResult): print(r.value if r.ok else r.error_message))
 await Firebase.database.set_value("rooms/r1/visits", FirebaseDatabase.increment(1)).wait()
-var leaders: Dictionary = (await Firebase.database.get_value("leaderboard", {order_by = "score", limit_to_last = 10}).wait()).value
+var board: Dictionary = (await Firebase.database.get_value("leaderboard", {order_by = "score", limit_to_last = 10}).wait()).value  # {key, exists, value}
+var leaders: Dictionary = board.value if board.exists else {}  # eşleşme yoksa value null olur
 
 var reward: FirebaseResult = await Firebase.functions.call_function("claimDailyReward", {"day": 3}).wait()
 ```
