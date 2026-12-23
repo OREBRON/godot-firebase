@@ -30,7 +30,12 @@ const TOP_LEVEL_DELETE := "delete_field() must be a top-level field"
 
 static func timestamp(unix_seconds: float) -> Dictionary:
 	var seconds := floori(unix_seconds)
-	return {TAG: TIMESTAMP, "seconds": seconds, "nanos": int((unix_seconds - seconds) * 1e9)}
+	var nanos := int((unix_seconds - seconds) * 1e9)
+	# The fraction of a tiny negative value rounds up to 1.0.
+	if nanos == 1000000000:
+		seconds += 1
+		nanos = 0
+	return {TAG: TIMESTAMP, "seconds": seconds, "nanos": nanos}
 
 
 static func to_unix_seconds(value: Dictionary) -> float:

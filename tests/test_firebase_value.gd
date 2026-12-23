@@ -13,6 +13,11 @@ func _run() -> void:
 	var stamp := FirebaseValue.timestamp(1700000000.25)
 	check(stamp.seconds == 1700000000 and stamp.nanos == 250000000, "timestamp splits seconds and nanos")
 	check(is_equal_approx(FirebaseValue.to_unix_seconds(stamp), 1700000000.25), "timestamp converts back")
+	var before_epoch := FirebaseValue.timestamp(-0.5)
+	check(before_epoch.seconds == -1 and before_epoch.nanos == 500000000, "negative timestamp keeps nanos positive")
+	var just_before_epoch := FirebaseValue.timestamp(-1e-17)
+	check(just_before_epoch.seconds == 0 and just_before_epoch.nanos == 0, "a fraction that rounds up to 1.0 carries into the next second")
+	check(FirebaseValue.validate_data({"t": just_before_epoch}, false).is_empty(), "a carried timestamp is valid")
 
 	var valid := {
 		"name": "Ada", "level": 3, "score": 1.5, "flags": [true, false], "bytes": PackedByteArray([1, 2]),
