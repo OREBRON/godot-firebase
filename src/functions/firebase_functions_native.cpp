@@ -3,10 +3,10 @@
 #include <unordered_set>
 #include <utility>
 
-#include <godot_cpp/classes/project_settings.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
 #include "../core/firebase_app_native.h"
+#include "../core/project_settings.h"
 #include "../core/variant_convert.h"
 
 using firebase::Future;
@@ -55,7 +55,7 @@ godot::Error FirebaseFunctionsNative::initialize(const String &p_emulator_host) 
 	if (app == nullptr) {
 		return godot::ERR_UNCONFIGURED;
 	}
-	const String region = godot::ProjectSettings::get_singleton()->get_setting(kRegionSetting, kDefaultRegion);
+	const String region = project_setting(kRegionSetting, kDefaultRegion);
 	firebase::InitResult result = firebase::kInitResultSuccess;
 	functions = firebase::functions::Functions::GetInstance(app, to_std(region).c_str(), &result);
 	if (functions == nullptr || result != firebase::kInitResultSuccess) {

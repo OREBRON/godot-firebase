@@ -143,6 +143,9 @@ Eksik LFS binary, import/script hatası ve timeout başarısız sayılır.
    `firebase/functions/region` ekle. Başka bölgedeki tek bir fonksiyonu
    `call_function(name, data, "europe-west1")` ile çağır.
 
+Functions bölgesi, Google client ID'leri ve Realtime Database persistence ayarlarında,
+temel ayar tanımlıyken `firebase/functions/region.android` gibi override'lar uygulanır.
+
 ### Android
 
 Android SDK platformu ve NDK (`tools/versions.env` içindeki

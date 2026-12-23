@@ -80,7 +80,7 @@ static func native_class_name(module: String) -> StringName:
 func _create_backend(module: String, native_app: bool) -> Object:
 	var arguments: Array = []
 	if module == "database":
-		var persistence: Variant = ProjectSettings.get_setting("firebase/database/persistence_enabled", false)
+		var persistence: Variant = _project_setting("firebase/database/persistence_enabled", false)
 		if not persistence is bool:
 			push_error("Firebase: firebase/database/persistence_enabled must be a bool; Database unavailable")
 			return null
@@ -107,14 +107,20 @@ func _create_backend(module: String, native_app: bool) -> Object:
 	return mock
 
 
+## The setting with its feature overrides such as "<setting>.android" applied;
+## `fallback` when unset. Native project_setting() repeats this rule.
+static func _project_setting(setting: String, fallback: Variant) -> Variant:
+	# get_setting_with_override() has no default and warns about an unset setting.
+	if not ProjectSettings.has_setting(setting):
+		return fallback
+	return ProjectSettings.get_setting_with_override(setting)
+
+
 ## The emulator "host:port" of `module`; "" when unset or in a release export;
 ## null when the setting is invalid, which leaves the module unavailable.
 func _emulator_host(module: String) -> Variant:
 	var setting := "firebase/%s/emulator_host" % module
-	if not ProjectSettings.has_setting(setting):
-		return ""
-	# Applies feature overrides such as emulator_host.android ("10.0.2.2:...").
-	var value: Variant = ProjectSettings.get_setting_with_override(setting)
+	var value: Variant = _project_setting(setting, "")
 	if value is String and value.is_empty():
 		return ""
 	if _release:

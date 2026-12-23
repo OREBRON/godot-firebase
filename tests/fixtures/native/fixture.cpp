@@ -8,6 +8,7 @@
 #include <godot_cpp/variant/dictionary.hpp>
 
 #include "core/firebase_module_native.h"
+#include "core/project_settings.h"
 #include "core/variant_convert.h"
 #include "firestore/firestore_validation.h"
 
@@ -83,6 +84,7 @@ protected:
 		ClassDB::bind_static_method("FirebaseNativeTestProbe", D_METHOD("decode_sdk_data"), &FirebaseNativeTestProbe::decode_sdk_data);
 		ClassDB::bind_static_method("FirebaseNativeTestProbe", D_METHOD("validate_query", "filters", "order", "limit", "cursor"), &firestore_validation::validate_query);
 		ClassDB::bind_static_method("FirebaseNativeTestProbe", D_METHOD("validate_structure", "value", "depth", "document_root"), &firestore_validation::validate_structure);
+		ClassDB::bind_static_method("FirebaseNativeTestProbe", D_METHOD("project_setting", "name", "default"), &project_setting);
 		ClassDB::bind_method(D_METHOD("queue_worker_event", "generation", "payload"), &FirebaseNativeTestProbe::queue_worker_event);
 		ClassDB::bind_method(D_METHOD("set_generation", "generation"), &FirebaseNativeTestProbe::set_generation);
 		ADD_SIGNAL(MethodInfo("worker_event", PropertyInfo(Variant::INT, "payload")));

@@ -5,11 +5,10 @@
 #include <set>
 #include <vector>
 
-#include <godot_cpp/classes/project_settings.hpp>
-
 #include <godot_cpp/core/class_db.hpp>
 
 #include "../core/firebase_app_native.h"
+#include "../core/project_settings.h"
 #include "platform/platform_credentials.h"
 
 using firebase::Future;
@@ -106,9 +105,8 @@ bool compensating_sign_out_pending(const std::shared_ptr<AuthSession> &session) 
 
 PlatformCredentialOptions credential_options() {
 	PlatformCredentialOptions options;
-	auto *settings = godot::ProjectSettings::get_singleton();
-	options.google_web_client_id = to_std(settings->get_setting("firebase/auth/google_web_client_id", ""));
-	options.google_ios_client_id = to_std(settings->get_setting("firebase/auth/google_ios_client_id", ""));
+	options.google_web_client_id = to_std(project_setting("firebase/auth/google_web_client_id", ""));
+	options.google_ios_client_id = to_std(project_setting("firebase/auth/google_ios_client_id", ""));
 	return options;
 }
 

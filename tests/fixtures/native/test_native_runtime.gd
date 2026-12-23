@@ -2,6 +2,7 @@ extends FirebaseTest
 
 func _run() -> void:
 	_core_conversion()
+	_project_settings()
 	_firestore_guards()
 	await _worker_delivery()
 
@@ -41,6 +42,17 @@ func _core_conversion() -> void:
 func _reject_core(value: Variant, reason: String) -> void:
 	var result := FirebaseNativeTestProbe.round_trip(value)
 	check(reason in result.error and result.sdk_is_null and result.value == null, "real core rejects %s and clears output" % reason)
+
+
+func _project_settings() -> void:
+	var setting := "firebase/functions/region"
+	check(FirebaseNativeTestProbe.project_setting(setting, "us-central1") == "us-central1", "unset setting uses the default")
+	ProjectSettings.set_setting(setting, "europe-west1")
+	check(FirebaseNativeTestProbe.project_setting(setting, "us-central1") == "europe-west1", "base setting applies")
+	ProjectSettings.set_setting(setting + ".debug", "asia-east1")
+	check(FirebaseNativeTestProbe.project_setting(setting, "us-central1") == "asia-east1", "feature override applies")
+	ProjectSettings.clear(setting + ".debug")
+	ProjectSettings.clear(setting)
 
 
 func _worker_delivery() -> void:
