@@ -54,7 +54,7 @@ Android `.so` farkı APK'nın Maven farkıyla toplanmadan ayrı gösterilir.
 iOS imzasız `zip -9` çıktısı App Store indirme boyutu değildir. Universal
 platform seçilirse kullanılmayan native ürünler ortak binary'de kalabilir;
 API seçimi native ürün dışlaması olarak sunulmaz. Platformlara farklı
-backend seçilmesi aynı altı ZIP kullanıcı deneyimini koruyabilir.
+backend seçilmesi aynı dokuz ZIP kullanıcı deneyimini koruyabilir.
 
 ## Hedef release kabulü
 

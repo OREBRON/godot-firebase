@@ -895,8 +895,9 @@ kontrol edilecekler:
 - Godot iOS export'unun dinamik xcframework'ü gömmesi ve `*.bundle`
   kaynaklarını `add_apple_embedded_platform_bundle_file` ile kopyalaması.
 - Çalışma zamanı: Objective-C kategorileri ve Swift kütüphanelerinin yüklenmesi.
-- Auth-only/full boyut ölçümü yapıldı; yukarıdaki tablo fixture sonuçlarıdır.
-  İmzalı IPA/App Store thinning ve hedef altı ZIP'in boyutları doğrulanmadı.
+- Auth-only/full boyut ölçümü full beş ürün içerirken (Analytics, Remote Config
+  ve Crashlytics eklenmeden önce) yapıldı; yukarıdaki tablo fixture sonuçlarıdır.
+  İmzalı IPA/App Store thinning ve hedef dokuz ZIP'in boyutları doğrulanmadı.
 - Android: JNI, AAR, bağımlılıklar ve arm64-v8a build'i eklendi; Android
   cihazda export, Firebase başlatma ve modül istekleri henüz doğrulanmadı.
 - Emulator Suite bağlantısı beş üründe derlendi ve mock testleriyle ayar akışı
