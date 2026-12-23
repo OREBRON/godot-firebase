@@ -3,7 +3,7 @@ extends RefCounted
 ## Firestore values that plain Variants cannot express, plus input validation.
 ##
 ## Special values are dictionaries tagged with TAG. The native converter in
-## src/value_convert.cpp reads and writes the same tags.
+## src/firestore/value_convert.cpp reads and writes the same tags.
 
 const TAG := "__firebase__"
 const TIMESTAMP := "timestamp"
